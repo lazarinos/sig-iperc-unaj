@@ -1,17 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { isCapaOverdue, type CapaStatus } from "@/lib/capa-state-machine";
 import { classifyRiskScore, getEffectiveRisk } from "@/lib/iperc-engine";
 
 export async function GET() {
   try {
-    const session = await getSessionUser();
+    const auth = await requireSession();
+    if (auth.error) return auth.error;
     const isInternalStaff =
-      session !== null &&
-      (session.role === "CSST_APROBADOR" ||
-        session.role === "JEFE_LABORATORIO" ||
-        session.role === "AUTORIDAD_SIG");
+      auth.user.role === "CSST_APROBADOR" ||
+      auth.user.role === "JEFE_LABORATORIO" ||
+      auth.user.role === "AUTORIDAD_SIG";
     const [
       ipercs,
       capas,

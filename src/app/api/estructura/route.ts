@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { requireSession } from "@/lib/auth";
 
 export async function GET() {
   try {
+    const auth = await requireSession();
+    if (auth.error) return auth.error;
+    const isInternalStaff = auth.user.role !== "COMUNIDAD";
+
     const campuses = await prisma.campus.findMany({
       include: {
         faculties: {
@@ -12,7 +17,10 @@ export async function GET() {
                 environments: {
                   include: {
                     ipercRecords: {
-                      where: { archivedAt: null },
+                      where: {
+                        archivedAt: null,
+                        ...(isInternalStaff ? {} : { status: "APROBADO" }),
+                      },
                       select: {
                         id: true,
                         riskLevel: true,

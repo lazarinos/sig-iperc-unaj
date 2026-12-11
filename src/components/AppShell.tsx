@@ -23,24 +23,48 @@ import {
 } from "lucide-react";
 import { useAuth } from "./RoleContext";
 
-const NAV_GROUPS = [
+type NavRole = "CSST_APROBADOR" | "JEFE_LABORATORIO" | "AUTORIDAD_SIG" | "COMUNIDAD";
+
+const ALL_ROLES: NavRole[] = [
+  "CSST_APROBADOR",
+  "JEFE_LABORATORIO",
+  "AUTORIDAD_SIG",
+  "COMUNIDAD",
+];
+const INTERNAL_ROLES: NavRole[] = [
+  "CSST_APROBADOR",
+  "JEFE_LABORATORIO",
+  "AUTORIDAD_SIG",
+];
+const AUDIT_ROLES: NavRole[] = ["CSST_APROBADOR", "AUTORIDAD_SIG"];
+
+const NAV_GROUPS: Array<{
+  group: string;
+  items: Array<{
+    href: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    badge?: string;
+    roles: NavRole[];
+  }>;
+}> = [
   {
     group: "Operación SST",
     items: [
-      { href: "/", label: "Panel Ejecutivo", icon: LayoutDashboard },
-      { href: "/estructura", label: "Sedes y Laboratorios", icon: Building2 },
-      { href: "/iperc", label: "Matriz IPERC", icon: ShieldAlert, badge: "RM 050" },
-      { href: "/inspecciones", label: "Inspecciones", icon: ClipboardCheck },
-      { href: "/capa", label: "Acciones CAPA", icon: CheckCircle2 },
-      { href: "/reportes", label: "Reportes e Incidentes", icon: AlertTriangle },
+      { href: "/", label: "Panel Ejecutivo", icon: LayoutDashboard, roles: ALL_ROLES },
+      { href: "/estructura", label: "Sedes y Laboratorios", icon: Building2, roles: ALL_ROLES },
+      { href: "/iperc", label: "Matriz IPERC", icon: ShieldAlert, badge: "RM 050", roles: ALL_ROLES },
+      { href: "/inspecciones", label: "Inspecciones", icon: ClipboardCheck, roles: INTERNAL_ROLES },
+      { href: "/capa", label: "Acciones CAPA", icon: CheckCircle2, roles: INTERNAL_ROLES },
+      { href: "/reportes", label: "Reportes e Incidentes", icon: AlertTriangle, roles: ALL_ROLES },
     ],
   },
   {
     group: "Gobernanza ISO 45001",
     items: [
-      { href: "/gobernanza", label: "Legal, CSST y Estadísticas", icon: Scale },
-      { href: "/documentos", label: "Manuales y Protocolos", icon: FileText },
-      { href: "/auditoria", label: "Bitácora de Auditoría", icon: History },
+      { href: "/gobernanza", label: "Legal, CSST y Estadísticas", icon: Scale, roles: INTERNAL_ROLES },
+      { href: "/documentos", label: "Manuales y Protocolos", icon: FileText, roles: ALL_ROLES },
+      { href: "/auditoria", label: "Bitácora de Auditoría", icon: History, roles: AUDIT_ROLES },
     ],
   },
 ];
@@ -60,6 +84,20 @@ export function AppShell({
   const router = useRouter();
   const { user, loading, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Fuerza redirección a /login si la sesión expiró o no está autenticada
+  useEffect(() => {
+    if (!loading && !user) {
+      router.replace("/login");
+    }
+  }, [loading, user, router]);
+
+  const visibleNavGroups = NAV_GROUPS.map((grp) => ({
+    ...grp,
+    items: grp.items.filter((item) =>
+      user ? item.roles.includes(user.role) : false
+    ),
+  })).filter((grp) => grp.items.length > 0);
 
   useEffect(() => {
     if (!mobileOpen) return;
@@ -102,7 +140,7 @@ export function AppShell({
           className="flex-1 px-3 py-4 space-y-5 overflow-y-auto"
           aria-label="Navegación principal"
         >
-          {NAV_GROUPS.map((grp) => (
+          {visibleNavGroups.map((grp) => (
             <div key={grp.group}>
               <p className="px-3 mb-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-300/80">
                 {grp.group}
@@ -183,7 +221,7 @@ export function AppShell({
               </button>
             </div>
             <nav className="flex-1 px-3 py-4 space-y-4 overflow-y-auto">
-              {NAV_GROUPS.map((grp) => (
+              {visibleNavGroups.map((grp) => (
                 <div key={grp.group}>
                   <p className="px-3 mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-300/80">
                     {grp.group}
