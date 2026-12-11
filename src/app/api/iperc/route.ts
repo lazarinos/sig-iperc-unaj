@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { evaluateIperc, validateResidualCoherence } from "@/lib/iperc-engine";
-import { requireSession } from "@/lib/auth";
+import { isInternalStaffRole, requireSession } from "@/lib/auth";
 import { nextSequentialCode } from "@/lib/sequences";
 
 const createIpercSchema = z.object({
@@ -59,10 +59,7 @@ export async function GET(request: NextRequest) {
 
     const auth = await requireSession();
     if (auth.error) return auth.error;
-    const isInternalStaff =
-      auth.user.role === "CSST_APROBADOR" ||
-      auth.user.role === "JEFE_LABORATORIO" ||
-      auth.user.role === "AUTORIDAD_SIG";
+    const isInternalStaff = isInternalStaffRole(auth.user.role);
 
     // Ley N° 29783 Art. 35: El público y comunidad solo visualizan matrices IPERC APROBADAS.
     const effectiveStatus = isInternalStaff ? status : "APROBADO";
@@ -152,6 +149,9 @@ export async function POST(request: NextRequest) {
       residual,
       ctrlElimination: d.ctrlElimination,
       ctrlSubstitution: d.ctrlSubstitution,
+      ctrlEngineering: d.ctrlEngineering,
+      ctrlAdmin: d.ctrlAdmin,
+      ctrlEpp: d.ctrlEpp,
     });
     if (!coherence.ok) {
       return NextResponse.json({ error: coherence.error }, { status: 422 });
@@ -199,7 +199,7 @@ export async function POST(request: NextRequest) {
           resSeverity: residual.severity,
           resRiskScore: residual.riskScore,
           resRiskLevel: residual.riskLevel,
-          residualActive: !initial.isSignificant, // Si es significativo, residual solo se activa al verificar CAPAs
+          residualActive: false, // Solo se activa tras aprobación CSST y verificación de CAPAs
           status: "EN_REVISION",
           assessedBy: auth.user.name,
           assessedById: auth.user.id,

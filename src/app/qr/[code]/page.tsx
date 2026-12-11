@@ -19,7 +19,7 @@ interface EnvDetail {
   code: string;
   name: string;
   building: string;
-  responsible: string;
+  responsible?: string;
   riskProfile: string | null;
   school: {
     name: string;
@@ -182,7 +182,8 @@ function QrReportContent() {
                 {env.school.faculty.name} · {env.school.name}
               </p>
               <p className="text-xs text-slate-300 mt-1">
-                Ubicación: {env.building} · Responsable: {env.responsible}
+                Ubicación: {env.building}
+                {env.responsible ? ` · Responsable: ${env.responsible}` : ""}
               </p>
             </div>
 
@@ -256,7 +257,7 @@ function QrReportContent() {
                   ¡Reporte enviado ({submittedCode})!
                 </h2>
                 <p className="text-sm text-emerald-900">
-                  El CSST y el responsable ({env.responsible}) ya recibieron tu
+                  El CSST y el equipo responsable del laboratorio ya recibieron tu
                   alerta con foto/ubicación. Gracias por cuidar a la comunidad
                   UNAJ.
                 </p>
@@ -406,7 +407,6 @@ function QrReportContent() {
                       id="qr-photo"
                       type="file"
                       accept="image/jpeg,image/png,image/webp"
-                      capture="environment"
                       onChange={handlePhotoChange}
                       className="sr-only"
                     />

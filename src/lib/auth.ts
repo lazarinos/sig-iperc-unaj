@@ -38,6 +38,17 @@ export interface SessionUser {
   canInvestigateIncidents: boolean;
 }
 
+export const DUMMY_PASSWORD_HASH =
+  "0123456789abcdef0123456789abcdef:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000";
+
+export function isInternalStaffRole(role: UserRole): boolean {
+  return (
+    role === "CSST_APROBADOR" ||
+    role === "JEFE_LABORATORIO" ||
+    role === "AUTORIDAD_SIG"
+  );
+}
+
 export function hashPassword(password: string): string {
   const salt = crypto.randomBytes(16).toString("hex");
   const derived = crypto.scryptSync(password, salt, 64).toString("hex");
@@ -90,9 +101,28 @@ export function createSessionToken(userId: string): string {
   return signToken(payload);
 }
 
+export function verifySessionToken(
+  token: string
+): { uid: string; exp: number } | null {
+  const payloadB64 = verifyToken(token);
+  if (!payloadB64) return null;
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(payloadB64, "base64url").toString("utf8")
+    ) as { uid?: string; exp?: number };
+    if (!parsed.uid || typeof parsed.exp !== "number" || Date.now() > parsed.exp) {
+      return null;
+    }
+    return { uid: parsed.uid, exp: parsed.exp };
+  } catch {
+    return null;
+  }
+}
+
 export function isSecureRequest(request: NextRequest): boolean {
   if (process.env.COOKIE_SECURE === "true") return true;
   if (process.env.COOKIE_SECURE === "false") return false;
+  if (process.env.NODE_ENV === "production") return true;
   const proto =
     request.headers.get("x-forwarded-proto") ??
     request.nextUrl.protocol.replace(":", "");
@@ -118,14 +148,8 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     const token = cookieStore.get(SESSION_COOKIE)?.value;
     if (!token) return null;
 
-    const payloadB64 = verifyToken(token);
-    if (!payloadB64) return null;
-
-    const parsed = JSON.parse(
-      Buffer.from(payloadB64, "base64url").toString("utf8")
-    ) as { uid: string; exp: number };
-
-    if (!parsed.uid || Date.now() > parsed.exp) return null;
+    const parsed = verifySessionToken(token);
+    if (!parsed) return null;
 
     const user = await prisma.user.findUnique({
       where: { id: parsed.uid },

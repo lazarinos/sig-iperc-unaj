@@ -161,12 +161,21 @@ const NON_CONTROLS = new Set([
   "---",
 ]);
 
-function hasRealControl(val?: string | null): boolean {
+export function hasRealControl(val?: string | null): boolean {
   const cleaned = (val ?? "")
     .trim()
     .toUpperCase()
     .replace(/\s+/g, " ");
-  if (NON_CONTROLS.has(cleaned)) return false;
+  if (cleaned.length < 5 || NON_CONTROLS.has(cleaned)) return false;
+  if (
+    cleaned.startsWith("NINGUN") ||
+    cleaned.startsWith("NO APLICA") ||
+    cleaned.startsWith("SIN CONTROL")
+  ) {
+    return false;
+  }
+  // Evita cadenas repetitivas tipo "xxxx" o "aaaa"
+  if (/^(.)\1+$/.test(cleaned.replace(/\s/g, ""))) return false;
   return /[A-ZÁÉÍÓÚÑ0-9]{4,}/.test(cleaned);
 }
 
@@ -175,12 +184,17 @@ function hasRealControl(val?: string | null): boolean {
  *  1) El puntaje residual no puede superar al puntaje inicial.
  *  2) La Severidad (S) intrínseca del daño solo puede reducirse si existe
  *     Eliminación o Sustitución real (ingeniería/admin/EPP reducen Probabilidad).
+ *  3) No se puede reducir la Probabilidad ni aprobar un riesgo INTOLERABLE
+ *     sin declarar al menos un control real en la jerarquía de controles.
  */
 export function validateResidualCoherence(params: {
   initial: IpercEvaluation;
   residual: IpercEvaluation;
   ctrlElimination?: string | null;
   ctrlSubstitution?: string | null;
+  ctrlEngineering?: string | null;
+  ctrlAdmin?: string | null;
+  ctrlEpp?: string | null;
 }): { ok: boolean; error?: string } {
   if (params.residual.riskScore > params.initial.riskScore) {
     return {
@@ -199,6 +213,35 @@ export function validateResidualCoherence(params: {
       error:
         "Regla metodológica ISO 45001: No puede reducir la Severidad (S) sin un control real de Eliminación o Sustitución. Los controles de ingeniería, administrativos y EPP reducen la Probabilidad (A+B+C+D).",
     };
+  }
+
+  const lowerControlsPassed =
+    params.ctrlEngineering !== undefined ||
+    params.ctrlAdmin !== undefined ||
+    params.ctrlEpp !== undefined;
+
+  if (lowerControlsPassed) {
+    const hasAnyControl =
+      hasElimOrSub ||
+      hasRealControl(params.ctrlEngineering) ||
+      hasRealControl(params.ctrlAdmin) ||
+      hasRealControl(params.ctrlEpp);
+
+    if (params.residual.probability < params.initial.probability && !hasAnyControl) {
+      return {
+        ok: false,
+        error:
+          "Regla metodológica R.M. 050-2013-TR: No puede reducir la Probabilidad residual sin definir al menos un control real en la Jerarquía de Controles.",
+      };
+    }
+
+    if (params.initial.riskLevel === "INTOLERABLE" && !hasAnyControl) {
+      return {
+        ok: false,
+        error:
+          "Ley N.° 29783 / R.M. 050-2013-TR: Un peligro INTOLERABLE exige medidas de control reales documentadas en la Jerarquía de Controles (no puede quedar vacío o N/A).",
+      };
+    }
   }
 
   return { ok: true };

@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth";
+import { isInternalStaffRole, requireSession } from "@/lib/auth";
 import {
   evaluateIperc,
+  hasRealControl,
   validateIpercTransition,
   validateResidualCoherence,
   type IpercStatus,
@@ -60,10 +61,7 @@ export async function GET(
   const { id } = await context.params;
   const auth = await requireSession();
   if (auth.error) return auth.error;
-  const isInternalStaff =
-    auth.user.role === "CSST_APROBADOR" ||
-    auth.user.role === "JEFE_LABORATORIO" ||
-    auth.user.role === "AUTORIDAD_SIG";
+  const isInternalStaff = isInternalStaffRole(auth.user.role);
 
   const record = await prisma.ipercRecord.findFirst({
     where: {
@@ -128,6 +126,9 @@ export async function PUT(
       residual,
       ctrlElimination: d.ctrlElimination,
       ctrlSubstitution: d.ctrlSubstitution,
+      ctrlEngineering: d.ctrlEngineering,
+      ctrlAdmin: d.ctrlAdmin,
+      ctrlEpp: d.ctrlEpp,
     });
     if (!coherence.ok) {
       return NextResponse.json({ error: coherence.error }, { status: 422 });
@@ -149,7 +150,6 @@ export async function PUT(
       }
       if (
         auth.user.role === "JEFE_LABORATORIO" &&
-        existing.assessedById &&
         existing.assessedById !== auth.user.id
       ) {
         return {
@@ -158,10 +158,6 @@ export async function PUT(
           status: 403 as const,
         };
       }
-
-      const openCapas = await tx.capaAction.count({
-        where: { ipercRecordId: id, status: { not: "CERRADA" } },
-      });
 
       const countUpdated = await tx.ipercRecord.updateMany({
         where: { id, status: existing.status, archivedAt: null },
@@ -201,7 +197,7 @@ export async function PUT(
           resSeverity: residual.severity,
           resRiskScore: residual.riskScore,
           resRiskLevel: residual.riskLevel,
-          residualActive: !initial.isSignificant && openCapas === 0,
+          residualActive: false, // Se recalcula automáticamente al aprobarse por CSST
           status: "EN_REVISION",
           assessedBy: auth.user.name,
           assessedById: auth.user.id,
@@ -249,20 +245,14 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const auth = await requireSession(["CSST_APROBADOR", "AUTORIDAD_SIG"]);
+    const auth = await requireSession([
+      "CSST_APROBADOR",
+      "AUTORIDAD_SIG",
+      "JEFE_LABORATORIO",
+    ]);
     if (auth.error) return auth.error;
 
     const { id } = await context.params;
-    const existing = await prisma.ipercRecord.findFirst({
-      where: { id, archivedAt: null },
-    });
-    if (!existing) {
-      return NextResponse.json(
-        { error: "Registro IPERC no encontrado." },
-        { status: 404 }
-      );
-    }
-
     const body = await request.json().catch(() => null);
     const parsed = reviewIpercSchema.safeParse(body);
     if (!parsed.success) {
@@ -274,37 +264,102 @@ export async function PATCH(
 
     const { status, reviewNote } = parsed.data;
 
-    const transition = validateIpercTransition(
-      existing.status as IpercStatus,
-      status as IpercStatus,
-      reviewNote
-    );
-    if (!transition.ok) {
-      return NextResponse.json(
-        { error: transition.error ?? "Transición de estado IPERC inválida." },
-        { status: 422 }
-      );
-    }
-
-    if (
-      status === "APROBADO" &&
-      existing.assessedById &&
-      existing.assessedById === auth.user.id
-    ) {
+    // JEFE_LABORATORIO solo puede enviar su propio BORRADOR a EN_REVISION
+    if (auth.user.role === "JEFE_LABORATORIO" && status !== "EN_REVISION") {
       return NextResponse.json(
         {
           error:
-            "Segregación de funciones (ISO 45001): No puede aprobar un registro IPERC elaborado por usted mismo.",
+            "Permiso denegado: Solo el CSST o la Autoridad SIG pueden aprobar u observar matrices IPERC.",
         },
         { status: 403 }
       );
     }
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const rec = await tx.ipercRecord.update({
-        where: { id },
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.ipercRecord.findFirst({
+        where: { id, archivedAt: null },
+      });
+      if (!existing) {
+        return { error: "Registro IPERC no encontrado.", status: 404 as const };
+      }
+
+      if (
+        auth.user.role === "JEFE_LABORATORIO" &&
+        existing.assessedById !== auth.user.id
+      ) {
+        return {
+          error:
+            "Control de propiedad: Solo puede enviar a revisión sus propios borradores IPERC.",
+          status: 403 as const,
+        };
+      }
+
+      const transition = validateIpercTransition(
+        existing.status as IpercStatus,
+        status as IpercStatus,
+        reviewNote
+      );
+      if (!transition.ok) {
+        return {
+          error: transition.error ?? "Transición de estado IPERC inválida.",
+          status: 422 as const,
+        };
+      }
+
+      if (
+        status === "APROBADO" &&
+        existing.assessedById &&
+        existing.assessedById === auth.user.id
+      ) {
+        return {
+          error:
+            "Segregación de funciones (ISO 45001): No puede aprobar un registro IPERC elaborado por usted mismo.",
+          status: 403 as const,
+        };
+      }
+
+      if (status === "APROBADO" && existing.riskLevel === "INTOLERABLE") {
+        const hasControls =
+          hasRealControl(existing.ctrlElimination) ||
+          hasRealControl(existing.ctrlSubstitution) ||
+          hasRealControl(existing.ctrlEngineering) ||
+          hasRealControl(existing.ctrlAdmin) ||
+          hasRealControl(existing.ctrlEpp);
+        if (!hasControls) {
+          return {
+            error:
+              "Ley N.° 29783: No se puede aprobar un riesgo INTOLERABLE sin medidas reales en la Jerarquía de Controles.",
+            status: 422 as const,
+          };
+        }
+      }
+
+      // Calcular residualActive coherentemente al aprobar o desactivar al observar
+      let nextResidualActive = existing.residualActive;
+      if (status === "APROBADO") {
+        if (!existing.isSignificant) {
+          nextResidualActive = true;
+        } else {
+          const [openCapas, closedCapas] = await Promise.all([
+            tx.capaAction.count({
+              where: { ipercRecordId: id, status: { not: "CERRADA" } },
+            }),
+            tx.capaAction.count({
+              where: { ipercRecordId: id, status: "CERRADA" },
+            }),
+          ]);
+          nextResidualActive = closedCapas > 0 && openCapas === 0;
+        }
+      } else if (status === "OBSERVADO") {
+        nextResidualActive = false;
+      }
+
+      // Guard optimista contra TOCTOU
+      const countUpdated = await tx.ipercRecord.updateMany({
+        where: { id, status: existing.status, archivedAt: null },
         data: {
           status,
+          residualActive: nextResidualActive,
           approvedBy:
             status === "APROBADO"
               ? `${auth.user.roleLabel} — ${auth.user.name}`
@@ -315,29 +370,55 @@ export async function PATCH(
             status === "OBSERVADO"
               ? reviewNote?.trim()
               : status === "APROBADO"
-              ? null
-              : reviewNote ?? existing.reviewNote,
+                ? null
+                : reviewNote ?? existing.reviewNote,
         },
       });
+
+      if (countUpdated.count === 0) {
+        return {
+          error:
+            "Conflicto de concurrencia: el registro IPERC fue modificado simultáneamente. Recargue la vista.",
+          status: 409 as const,
+        };
+      }
+
+      const rec = await tx.ipercRecord.findUniqueOrThrow({ where: { id } });
 
       await tx.auditLog.create({
         data: {
           actorId: auth.user.id,
           actorName: auth.user.name,
           actorRole: auth.user.role,
-          action: status === "APROBADO" ? "APPROVE_IPERC" : "OBSERVE_IPERC",
+          action:
+            status === "APROBADO"
+              ? "APPROVE_IPERC"
+              : status === "EN_REVISION"
+                ? "SUBMIT_IPERC"
+                : "OBSERVE_IPERC",
           entityType: "IPERC",
           entityId: rec.code,
           summary: `${
-            status === "APROBADO" ? "Aprobó" : "Observó/devolvió"
+            status === "APROBADO"
+              ? "Aprobó"
+              : status === "EN_REVISION"
+                ? "Envió a revisión"
+                : "Observó/devolvió"
           } ${rec.code}${reviewNote ? `: ${reviewNote.trim()}` : ""}.`,
         },
       });
 
-      return rec;
+      return { record: rec, status: 200 as const };
     });
 
-    return NextResponse.json({ record: updated });
+    if ("error" in result) {
+      return NextResponse.json(
+        { error: result.error },
+        { status: result.status }
+      );
+    }
+
+    return NextResponse.json({ record: result.record });
   } catch (error) {
     console.error("PATCH /api/iperc/[id] error:", error);
     return NextResponse.json(

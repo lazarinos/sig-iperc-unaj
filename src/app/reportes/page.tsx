@@ -198,23 +198,28 @@ export default function ReportesPage() {
     if (!investigateModal) return;
     setSubmitting(true);
     setInvError(null);
-    const res = await fetch(`/api/incidentes/${investigateModal.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(invForm),
-    });
-    const data = await res.json();
-    setSubmitting(false);
-    if (!res.ok) {
-      setInvError(data.error ?? "No se pudo guardar la investigación.");
-      return;
+    try {
+      const res = await fetch(`/api/incidentes/${investigateModal.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(invForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setInvError(data.error ?? "No se pudo guardar la investigación.");
+        return;
+      }
+      setInvestigateModal(null);
+      setToast({
+        type: "ok",
+        text: `Investigación de ${investigateModal.code} actualizada (${invForm.status}).`,
+      });
+      load();
+    } catch {
+      setInvError("Error de red al guardar la investigación.");
+    } finally {
+      setSubmitting(false);
     }
-    setInvestigateModal(null);
-    setToast({
-      type: "ok",
-      text: `Investigación de ${investigateModal.code} actualizada (${invForm.status}).`,
-    });
-    load();
   }
 
   async function createCapaFromIncident(inc: IncidentItem) {

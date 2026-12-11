@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth";
+import { isInternalStaffRole, requireSession } from "@/lib/auth";
 import { isCapaOverdue, type CapaStatus } from "@/lib/capa-state-machine";
 import { classifyRiskScore, getEffectiveRisk } from "@/lib/iperc-engine";
 
@@ -8,15 +8,18 @@ export async function GET() {
   try {
     const auth = await requireSession();
     if (auth.error) return auth.error;
-    const isInternalStaff =
-      auth.user.role === "CSST_APROBADOR" ||
-      auth.user.role === "JEFE_LABORATORIO" ||
-      auth.user.role === "AUTORIDAD_SIG";
+    const isInternalStaff = isInternalStaffRole(auth.user.role);
+
+    // Ley N.° 29783 Art. 35: COMUNIDAD solo accede a matrices IPERC APROBADAS
+    const ipercWhere = isInternalStaff
+      ? { archivedAt: null }
+      : { archivedAt: null, status: "APROBADO" };
+
     const [
       ipercs,
       capas,
       incidents,
-      documents,
+      activeDocuments,
       environments,
       recentAudits,
       inspections,
@@ -25,13 +28,27 @@ export async function GET() {
       latestStat,
     ] = await Promise.all([
       prisma.ipercRecord.findMany({
-        where: { archivedAt: null },
-        include: {
+        where: ipercWhere,
+        select: {
+          id: true,
+          probability: true,
+          severity: true,
+          riskScore: true,
+          riskLevel: true,
+          resRiskScore: true,
+          resRiskLevel: true,
+          residualActive: true,
+          status: true,
           environment: {
-            include: {
+            select: {
               school: {
-                include: {
-                  faculty: { include: { campus: true } },
+                select: {
+                  faculty: {
+                    select: {
+                      code: true,
+                      name: true,
+                    },
+                  },
                 },
               },
             },
@@ -39,25 +56,51 @@ export async function GET() {
           capas: { select: { id: true, status: true } },
         },
       }),
-      prisma.capaAction.findMany({
-        include: {
-          ipercRecord: { select: { code: true, hazardName: true } },
-          incidentReport: { select: { code: true, title: true } },
-        },
-        orderBy: { dueDate: "asc" },
-      }),
-      prisma.incidentReport.findMany({
-        include: { environment: { select: { code: true, name: true } } },
-        orderBy: { createdAt: "desc" },
-      }),
-      prisma.sigDocument.findMany(),
+      isInternalStaff
+        ? prisma.capaAction.findMany({
+            select: {
+              id: true,
+              code: true,
+              title: true,
+              priority: true,
+              status: true,
+              dueDate: true,
+              responsible: true,
+              ipercRecord: { select: { code: true, hazardName: true } },
+              incidentReport: { select: { code: true, title: true } },
+            },
+            orderBy: { dueDate: "asc" },
+          })
+        : Promise.resolve([]),
+      isInternalStaff
+        ? prisma.incidentReport.findMany({
+            select: {
+              id: true,
+              status: true,
+              rootCauseImmediate: true,
+            },
+          })
+        : Promise.resolve([]),
+      prisma.sigDocument.count({ where: { status: "VIGENTE" } }),
       prisma.environment.findMany({
-        include: {
+        select: {
+          id: true,
+          code: true,
+          name: true,
+          type: true,
           school: {
-            include: { faculty: { include: { campus: true } } },
+            select: {
+              name: true,
+              faculty: {
+                select: {
+                  code: true,
+                  campus: { select: { name: true } },
+                },
+              },
+            },
           },
           ipercRecords: {
-            where: { archivedAt: null },
+            where: ipercWhere,
             select: {
               riskScore: true,
               riskLevel: true,
@@ -66,25 +109,40 @@ export async function GET() {
               residualActive: true,
             },
           },
-          incidents: { select: { status: true } },
+          incidents: isInternalStaff
+            ? { select: { status: true } }
+            : { where: { id: "__none__" }, select: { status: true } },
         },
       }),
-      prisma.auditLog.findMany({
-        orderBy: { createdAt: "desc" },
-        take: 8,
-      }),
-      prisma.inspection.findMany({
-        select: { conformityPct: true, findingsCount: true },
-      }),
-      prisma.trainingSession.findMany({
-        select: { status: true, attendeesCount: true },
-      }),
-      prisma.legalRequirement.findMany({
-        select: { complianceStatus: true },
-      }),
-      prisma.monthlySafetyStat.findFirst({
-        orderBy: [{ year: "desc" }, { month: "desc" }],
-      }),
+      isInternalStaff
+        ? prisma.auditLog.findMany({
+            where: {
+              action: { notIn: ["LOGIN", "LOGOUT", "LOGIN_FAILED"] },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 8,
+          })
+        : Promise.resolve([]),
+      isInternalStaff
+        ? prisma.inspection.findMany({
+            select: { conformityPct: true, findingsCount: true },
+          })
+        : Promise.resolve([]),
+      isInternalStaff
+        ? prisma.trainingSession.findMany({
+            select: { status: true, attendeesCount: true },
+          })
+        : Promise.resolve([]),
+      isInternalStaff
+        ? prisma.legalRequirement.findMany({
+            select: { complianceStatus: true },
+          })
+        : Promise.resolve([]),
+      isInternalStaff
+        ? prisma.monthlySafetyStat.findFirst({
+            orderBy: [{ year: "desc" }, { month: "desc" }],
+          })
+        : Promise.resolve(null),
     ]);
 
     const totalIperc = ipercs.length;
@@ -99,10 +157,12 @@ export async function GET() {
     }).length;
 
     const approvedIperc = ipercs.filter((r) => r.status === "APROBADO").length;
-    const criticalWithCapa = ipercs.filter(
+    // Solo cuenta como controlado si el residual está activo/verificado o todas sus CAPA están cerradas
+    const criticalControlled = ipercs.filter(
       (r) =>
         (r.riskLevel === "INTOLERABLE" || r.riskLevel === "IMPORTANTE") &&
-        (r.capas.length > 0 || r.residualActive)
+        (r.residualActive ||
+          (r.capas.length > 0 && r.capas.every((c) => c.status === "CERRADA")))
     ).length;
 
     const totalCapas = capas.length;
@@ -118,7 +178,6 @@ export async function GET() {
     const investigatedIncidents = incidents.filter(
       (i) => Boolean(i.rootCauseImmediate) || i.status === "CERRADO"
     ).length;
-    const activeDocuments = documents.filter((d) => d.status === "VIGENTE").length;
 
     const byLevel: Record<string, number> = {
       INTOLERABLE: 0,
@@ -222,19 +281,20 @@ export async function GET() {
           totalRisks: env.ipercRecords.length,
           criticalCount,
           maxScore: maxEffective,
-          openIncidents: env.incidents.filter((i) => i.status !== "CERRADO").length,
+          openIncidents: isInternalStaff
+            ? env.incidents.filter((i) => i.status !== "CERRADO").length
+            : 0,
         };
       })
       .sort((a, b) => b.maxScore - a.maxScore || b.criticalCount - a.criticalCount)
       .slice(0, 6);
 
-    // Indicadores auditables reales (sin maquillaje)
     const governanceIndicators = {
       ipercApprovalPct: Math.round(
         (approvedIperc / Math.max(1, totalIperc)) * 100
       ),
       criticalControlledPct: Math.round(
-        (criticalWithCapa / Math.max(1, initialCriticalIperc)) * 100
+        (criticalControlled / Math.max(1, initialCriticalIperc)) * 100
       ),
       capaVerifiedPct: Math.round(
         (closedCapas / Math.max(1, totalCapas)) * 100
@@ -287,11 +347,16 @@ export async function GET() {
       heatmap,
       byFaculty: Array.from(facultyMap.values()),
       topEnvironments,
-      governanceIndicators,
-      recentAudits: isInternalStaff ? recentAudits : [],
-      urgentCapas: isInternalStaff
-        ? capas.filter((c) => c.status !== "CERRADA").slice(0, 5)
-        : [],
+      governanceIndicators: isInternalStaff
+        ? governanceIndicators
+        : {
+            ipercApprovalPct: 100,
+            criticalControlledPct: governanceIndicators.criticalControlledPct,
+            capaVerifiedPct: 0,
+            incidentInvestigatedPct: 0,
+          },
+      recentAudits,
+      urgentCapas: capas.filter((c) => c.status !== "CERRADA").slice(0, 5),
     });
   } catch (error) {
     console.error("Dashboard API error:", error);

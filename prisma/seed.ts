@@ -25,7 +25,7 @@ async function main() {
   await prisma.user.deleteMany();
 
   console.log("Creando usuarios institucionales UNAJ (Auth real)...");
-  const defaultPass = hashPassword("Unaj2026!");
+  const seedPassword = process.env.SEED_DEFAULT_PASSWORD || "Unaj2026!";
   const [userCsst, userJefeFci, userJefeFpi, userCalidad] = await Promise.all([
     prisma.user.create({
       data: {
@@ -34,7 +34,7 @@ async function main() {
         role: "CSST_APROBADOR",
         roleLabel: "CSST / Especialista SST",
         department: "Comité de Seguridad y Salud en el Trabajo",
-        passwordHash: defaultPass,
+        passwordHash: hashPassword(seedPassword),
       },
     }),
     prisma.user.create({
@@ -44,7 +44,7 @@ async function main() {
         role: "JEFE_LABORATORIO",
         roleLabel: "Jefa de Laboratorio (FCI)",
         department: "EP Ing. Ambiental y Forestal",
-        passwordHash: defaultPass,
+        passwordHash: hashPassword(seedPassword),
       },
     }),
     prisma.user.create({
@@ -54,7 +54,7 @@ async function main() {
         role: "JEFE_LABORATORIO",
         roleLabel: "Jefe de Taller Textil (FPI)",
         department: "EP Ing. Textil y de Confecciones",
-        passwordHash: defaultPass,
+        passwordHash: hashPassword(seedPassword),
       },
     }),
     prisma.user.create({
@@ -64,7 +64,7 @@ async function main() {
         role: "AUTORIDAD_SIG",
         roleLabel: "Rectorado / Oficina de Calidad",
         department: "Oficina de Gestión de la Calidad (SUNEDU)",
-        passwordHash: defaultPass,
+        passwordHash: hashPassword(seedPassword),
       },
     }),
     prisma.user.create({
@@ -74,7 +74,7 @@ async function main() {
         role: "COMUNIDAD",
         roleLabel: "Estudiante / Comunidad",
         department: "EP Ing. Ambiental y Forestal",
-        passwordHash: defaultPass,
+        passwordHash: hashPassword(seedPassword),
       },
     }),
   ]);

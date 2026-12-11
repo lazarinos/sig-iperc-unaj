@@ -7,20 +7,32 @@ export interface SafetyStatInput {
   hoursWorked: number;
   disablingInjuries: number;
   daysLost: number;
+  fatalities?: number;
 }
 
 export interface SafetyIndices {
-  freqIndex: number; // IF = (N° accidentes incapacitantes * 1,000,000) / HHT
-  sevIndex: number;  // IG = (N° días perdidos * 1,000,000) / HHT
+  freqIndex: number; // IF = ((Accidentes incapacitantes + mortales) * 1,000,000) / HHT
+  sevIndex: number;  // IG = ((Días perdidos + mortales * 6,000) * 1,000,000) / HHT
   accIndex: number;  // IA = (IF * IG) / 1,000
 }
+
+/**
+ * R.M. N° 050-2013-TR / ANSI Z16.1:
+ * Cada accidente mortal suma al numerador del Índice de Frecuencia (IF)
+ * y carga 6,000 días perdidos en el Índice de Gravedad (IG).
+ */
+export const FATALITY_DAYS_LOST_CHARGE = 6_000;
 
 export function computeSafetyIndices(input: SafetyStatInput): SafetyIndices {
   if (input.hoursWorked <= 0) {
     return { freqIndex: 0, sevIndex: 0, accIndex: 0 };
   }
-  const freq = (input.disablingInjuries * 1_000_000) / input.hoursWorked;
-  const sev = (input.daysLost * 1_000_000) / input.hoursWorked;
+  const fatalities = Math.max(0, input.fatalities ?? 0);
+  const totalInjuries = input.disablingInjuries + fatalities;
+  const totalDaysLost = input.daysLost + fatalities * FATALITY_DAYS_LOST_CHARGE;
+
+  const freq = (totalInjuries * 1_000_000) / input.hoursWorked;
+  const sev = (totalDaysLost * 1_000_000) / input.hoursWorked;
   const acc = (freq * sev) / 1_000;
 
   return {

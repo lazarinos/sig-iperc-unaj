@@ -5,9 +5,9 @@ import { requireSession } from "@/lib/auth";
 
 const updateIncidentSchema = z.object({
   status: z.enum(["REPORTADO", "EN_EVALUACION", "EN_ACCION", "CERRADO"]),
-  rootCauseImmediate: z.string().optional(),
-  rootCauseBasic: z.string().optional(),
-  investigationNotes: z.string().optional(),
+  rootCauseImmediate: z.string().max(2000).optional(),
+  rootCauseBasic: z.string().max(2000).optional(),
+  investigationNotes: z.string().max(2000).optional(),
 });
 
 export async function PATCH(
@@ -41,6 +41,20 @@ export async function PATCH(
     }
 
     const d = parsed.data;
+    if (
+      d.status === "CERRADO" &&
+      auth.user.role !== "CSST_APROBADOR" &&
+      auth.user.role !== "AUTORIDAD_SIG"
+    ) {
+      return NextResponse.json(
+        {
+          error:
+            "Segregación ISO 45001: Solo el CSST o la Autoridad SIG pueden cerrar formalmente un reporte/incidente.",
+        },
+        { status: 403 }
+      );
+    }
+
     const imm = (d.rootCauseImmediate ?? existing.rootCauseImmediate ?? "").trim();
     const bas = (d.rootCauseBasic ?? existing.rootCauseBasic ?? "").trim();
 

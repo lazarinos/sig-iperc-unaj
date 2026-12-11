@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect } from "react";
+import React, { useEffect, useRef } from "react";
 import { AlertCircle, CheckCircle2, X } from "lucide-react";
 
 export interface ToastMessage {
@@ -19,11 +19,17 @@ export function ToastBanner({
   toast: ToastMessage | null;
   onClose: () => void;
 }) {
+  const onCloseRef = useRef(onClose);
+
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
+
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(onClose, 5500);
+    const timer = setTimeout(() => onCloseRef.current(), 5500);
     return () => clearTimeout(timer);
-  }, [toast, onClose]);
+  }, [toast]);
 
   if (!toast) return null;
 

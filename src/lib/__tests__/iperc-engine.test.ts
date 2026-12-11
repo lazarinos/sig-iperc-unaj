@@ -16,6 +16,13 @@ import {
   computeInspectionMetrics,
   computeSafetyIndices,
 } from "../safety-stats";
+import {
+  createSessionToken,
+  hashPassword,
+  verifyPasswordAsync,
+  verifySessionToken,
+} from "../auth";
+import { checkRateLimit } from "../rate-limit";
 
 describe("Motor Determinista IPERC — R.M. 050-2013-TR (Método 2)", () => {
   it("calcula correctamente P = A+B+C+D y NR = P * S en los 5 niveles", () => {
@@ -153,6 +160,47 @@ describe("Estadísticas SST (R.M. 050-2013-TR) e Inspecciones", () => {
     expect(idx.accIndex).toBe(0.1);
   });
 
+  it("bloquea reducción de probabilidad sin controles reales y cadenas basura", () => {
+    const initial = evaluateIperc({ idxA: 3, idxB: 3, idxC: 3, idxD: 3, severity: 3 });
+    const residual = evaluateIperc({ idxA: 2, idxB: 1, idxC: 1, idxD: 2, severity: 3 });
+
+    expect(
+      validateResidualCoherence({
+        initial,
+        residual,
+        ctrlElimination: "xxxx",
+        ctrlSubstitution: "ninguno aplica",
+        ctrlEngineering: "",
+        ctrlAdmin: "N/A",
+        ctrlEpp: "",
+      }).ok
+    ).toBe(false);
+
+    expect(
+      validateResidualCoherence({
+        initial,
+        residual,
+        ctrlElimination: "N/A",
+        ctrlSubstitution: "N/A",
+        ctrlEngineering: "Guarda acrílica con microswitch de parada automática",
+        ctrlAdmin: "",
+        ctrlEpp: "",
+      }).ok
+    ).toBe(true);
+  });
+
+  it("incluye accidentes mortales (fatalities) en IF y carga 6,000 días perdidos en IG", () => {
+    const idx = computeSafetyIndices({
+      hoursWorked: 1_000_000,
+      disablingInjuries: 0,
+      daysLost: 0,
+      fatalities: 1,
+    });
+    expect(idx.freqIndex).toBe(1);
+    expect(idx.sevIndex).toBe(6000);
+    expect(idx.accIndex).toBe(6);
+  });
+
   it("calcula conformidad y hallazgos en checklist de inspección", () => {
     const res = computeInspectionMetrics([
       { item: "Extintores", status: "CONFORME" },
@@ -162,5 +210,30 @@ describe("Estadísticas SST (R.M. 050-2013-TR) e Inspecciones", () => {
     expect(res.conformityPct).toBe(50);
     expect(res.findingsCount).toBe(1);
     expect(res.status).toBe("CON_HALLAZGOS");
+  });
+});
+
+describe("Seguridad Auth (HMAC + scrypt) y Rate Limiting", () => {
+  it("firma, verifica y rechaza tokens alterados", () => {
+    const token = createSessionToken("user_123");
+    const parsed = verifySessionToken(token);
+    expect(parsed?.uid).toBe("user_123");
+    expect(verifySessionToken(`${token}tampered`)).toBeNull();
+    expect(verifySessionToken("fake.token.that.has.more.than.32.characters")).toBeNull();
+  });
+
+  it("hashea contraseñas con sal única y verifica correctamente", async () => {
+    const h1 = hashPassword("Unaj2026!");
+    const h2 = hashPassword("Unaj2026!");
+    expect(h1).not.toBe(h2);
+    expect(await verifyPasswordAsync("Unaj2026!", h1)).toBe(true);
+    expect(await verifyPasswordAsync("WrongPass", h1)).toBe(false);
+  });
+
+  it("aplica límite de tasa por clave", () => {
+    const key = `test-rl-${Date.now()}`;
+    expect(checkRateLimit(key, 2, 60_000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000).allowed).toBe(true);
+    expect(checkRateLimit(key, 2, 60_000).allowed).toBe(false);
   });
 });

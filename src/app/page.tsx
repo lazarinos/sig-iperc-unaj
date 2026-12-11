@@ -228,7 +228,7 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* KPI Strip — Todos clicables y con riesgo efectivo honesto */}
+          {/* KPI Strip — Adaptado al rol para evitar enlaces trampa a módulos restringidos */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <Link
               href="/iperc?riskLevel=INTOLERABLE"
@@ -255,32 +255,59 @@ export default function DashboardPage() {
               </p>
             </Link>
 
-            <Link
-              href="/capa"
-              className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs hover:border-[#0B2545] transition-colors"
-            >
-              <div className="flex items-center justify-between">
-                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Acciones CAPA Activas
+            {user && user.role !== "COMUNIDAD" ? (
+              <Link
+                href="/capa"
+                className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs hover:border-[#0B2545] transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Acciones CAPA Activas
+                  </p>
+                  <span className="p-2 rounded-lg bg-blue-50 text-blue-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-3 flex items-baseline gap-2">
+                  <span className="text-3xl font-bold text-slate-900">
+                    {data.kpis.totalCapas - data.kpis.closedCapas}
+                  </span>
+                  <span className="text-xs text-slate-600">
+                    ({data.kpis.pendingVerificationCapas} por verificar)
+                  </span>
+                </div>
+                <p className="mt-2 text-xs font-semibold text-rose-700">
+                  {data.kpis.overdueCapas > 0
+                    ? `${data.kpis.overdueCapas} acción(es) vencida(s)`
+                    : "Sin acciones vencidas"}
                 </p>
-                <span className="p-2 rounded-lg bg-blue-50 text-blue-700">
-                  <CheckCircle2 className="h-4 w-4" />
-                </span>
-              </div>
-              <div className="mt-3 flex items-baseline gap-2">
-                <span className="text-3xl font-bold text-slate-900">
-                  {data.kpis.totalCapas - data.kpis.closedCapas}
-                </span>
-                <span className="text-xs text-slate-600">
-                  ({data.kpis.pendingVerificationCapas} por verificar)
-                </span>
-              </div>
-              <p className="mt-2 text-xs font-semibold text-rose-700">
-                {data.kpis.overdueCapas > 0
-                  ? `${data.kpis.overdueCapas} acción(es) vencida(s)`
-                  : "Sin acciones vencidas"}
-              </p>
-            </Link>
+              </Link>
+            ) : (
+              <Link
+                href="/estructura"
+                className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs hover:border-[#0B2545] transition-colors"
+              >
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Ambientes Monitoreados
+                  </p>
+                  <span className="p-2 rounded-lg bg-blue-50 text-blue-700">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </span>
+                </div>
+                <div className="mt-3 flex items-baseline gap-2">
+                  <span className="text-3xl font-bold text-slate-900">
+                    {data.kpis.totalEnvironments}
+                  </span>
+                  <span className="text-xs text-slate-600">
+                    laboratorios y sedes UNAJ
+                  </span>
+                </div>
+                <p className="mt-2 text-xs text-slate-600">
+                  Consulta mapas de riesgo y fichas QR por escuela
+                </p>
+              </Link>
+            )}
 
             <Link
               href="/reportes"
@@ -296,10 +323,12 @@ export default function DashboardPage() {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">
-                  {data.kpis.openIncidents}
+                  {user && user.role !== "COMUNIDAD" ? data.kpis.openIncidents : "QR"}
                 </span>
                 <span className="text-xs text-slate-600">
-                  abiertos de {data.kpis.totalIncidents} totales
+                  {user && user.role !== "COMUNIDAD"
+                    ? `abiertos de ${data.kpis.totalIncidents} totales`
+                    : "canal de alerta temprana"}
                 </span>
               </div>
               <p className="mt-2 text-xs text-slate-600">
@@ -313,7 +342,7 @@ export default function DashboardPage() {
             >
               <div className="flex items-center justify-between">
                 <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Gobernanza CSST
+                  Manuales y Protocolos
                 </p>
                 <span className="p-2 rounded-lg bg-emerald-50 text-emerald-700">
                   <FileCheck2 className="h-4 w-4" />
@@ -321,9 +350,15 @@ export default function DashboardPage() {
               </div>
               <div className="mt-3 flex items-baseline gap-2">
                 <span className="text-3xl font-bold text-slate-900">
-                  {data.governanceIndicators.ipercApprovalPct}%
+                  {user && user.role !== "COMUNIDAD"
+                    ? `${data.governanceIndicators.ipercApprovalPct}%`
+                    : data.kpis.activeDocuments}
                 </span>
-                <span className="text-xs text-slate-600">IPERC aprobados</span>
+                <span className="text-xs text-slate-600">
+                  {user && user.role !== "COMUNIDAD"
+                    ? "IPERC aprobados"
+                    : "documentos vigentes"}
+                </span>
               </div>
               <p className="mt-2 text-xs text-slate-600">
                 {data.kpis.activeDocuments} protocolos y manuales vigentes
@@ -331,65 +366,67 @@ export default function DashboardPage() {
             </Link>
           </div>
 
-          {/* Registros Obligatorios R.M. 050-2013-TR & Estadísticas SST */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <Link
-              href="/inspecciones"
-              className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
-            >
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Inspecciones Internas
-              </p>
-              <p className="text-xl font-bold text-slate-900 mt-1">
-                {data.kpis.avgInspectionConformity}% conformidad
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                {data.kpis.inspectionsCount} inspección(es) registradas
-              </p>
-            </Link>
-            <Link
-              href="/gobernanza"
-              className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
-            >
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Capacitaciones Ley 29783
-              </p>
-              <p className="text-xl font-bold text-slate-900 mt-1">
-                {data.kpis.trainingsExecuted} / 4 anuales
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                Art. 35 inc. b) — Inducción y simulacros
-              </p>
-            </Link>
-            <Link
-              href="/gobernanza"
-              className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
-            >
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Matriz Legal (ISO 6.1.3)
-              </p>
-              <p className="text-xl font-bold text-slate-900 mt-1">
-                {data.kpis.legalCompliancePct}% cumple
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                De {data.kpis.legalTotal} requisitos normativos evaluados
-              </p>
-            </Link>
-            <Link
-              href="/gobernanza"
-              className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
-            >
-              <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                Estadística SST ({data.kpis.latestStat?.period ?? "—"})
-              </p>
-              <p className="text-xl font-bold text-slate-900 mt-1">
-                IF {data.kpis.latestStat?.freqIndex ?? 0} · IA {data.kpis.latestStat?.accIndex ?? 0}
-              </p>
-              <p className="text-xs text-slate-600 mt-0.5">
-                IG {data.kpis.latestStat?.sevIndex ?? 0} (R.M. 050-2013-TR)
-              </p>
-            </Link>
-          </div>
+          {/* Registros Obligatorios R.M. 050-2013-TR & Estadísticas SST (Solo personal interno) */}
+          {user && user.role !== "COMUNIDAD" && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              <Link
+                href="/inspecciones"
+                className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Inspecciones Internas
+                </p>
+                <p className="text-xl font-bold text-slate-900 mt-1">
+                  {data.kpis.avgInspectionConformity}% conformidad
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {data.kpis.inspectionsCount} inspección(es) registradas
+                </p>
+              </Link>
+              <Link
+                href="/gobernanza"
+                className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Capacitaciones Ley 29783
+                </p>
+                <p className="text-xl font-bold text-slate-900 mt-1">
+                  {data.kpis.trainingsExecuted} / 4 anuales
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  Art. 35 inc. b) — Inducción y simulacros
+                </p>
+              </Link>
+              <Link
+                href="/gobernanza"
+                className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Matriz Legal (ISO 6.1.3)
+                </p>
+                <p className="text-xl font-bold text-slate-900 mt-1">
+                  {data.kpis.legalCompliancePct}% cumple
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  De {data.kpis.legalTotal} requisitos normativos evaluados
+                </p>
+              </Link>
+              <Link
+                href="/gobernanza"
+                className="bg-white rounded-xl border border-slate-200 p-4 hover:border-[#0B2545] transition-colors"
+              >
+                <p className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Estadística SST ({data.kpis.latestStat?.period ?? "—"})
+                </p>
+                <p className="text-xl font-bold text-slate-900 mt-1">
+                  IF {data.kpis.latestStat?.freqIndex ?? 0} · IA {data.kpis.latestStat?.accIndex ?? 0}
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  IG {data.kpis.latestStat?.sevIndex ?? 0} (R.M. 050-2013-TR)
+                </p>
+              </Link>
+            </div>
+          )}
 
           {/* Indicadores Auditables Reales (Sin PHVA cosmético) */}
           <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
@@ -534,6 +571,7 @@ export default function DashboardPage() {
                             <td key={p}>
                               <Link
                                 href={`/iperc?riskLevel=${cell.level}`}
+                                aria-label={`Probabilidad ${p}, Severidad ${row.s}, Puntaje ${cell.score} (${meta.label}): ${cell.count} peligro(s)`}
                                 title={`P=${p} × S=${row.s} = ${cell.score} (${meta.label}) — ${cell.count} peligro(s)`}
                                 className={`block rounded-md py-2 px-1 transition-all ${meta.cellClass} ${
                                   cell.count > 0
@@ -642,9 +680,13 @@ export default function DashboardPage() {
             </div>
           </div>
 
-          {/* Bottom 3-column grid */}
+          {/* Bottom grid — oculta CAPA y Auditoría al rol COMUNIDAD */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
+            <div
+              className={`${
+                user && user.role !== "COMUNIDAD" ? "lg:col-span-5" : "lg:col-span-12"
+              } bg-white rounded-xl border border-slate-200 p-5 shadow-2xs`}
+            >
               <div className="flex items-center justify-between mb-3">
                 <h2 className="text-sm font-bold text-slate-900">
                   Ambientes con Mayor Riesgo Efectivo
@@ -687,87 +729,96 @@ export default function DashboardPage() {
               </div>
             </div>
 
-            <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-slate-900">
-                  CAPA Pendientes de Cierre
-                </h2>
-                <Link
-                  href="/capa"
-                  className="text-xs font-semibold text-[#0B2545] hover:underline"
-                >
-                  Gestionar
-                </Link>
-              </div>
-              <div className="space-y-3">
-                {data.urgentCapas.map((c) => {
-                  const meta = CAPA_STATUS_META[c.status];
-                  const overdue = new Date(c.dueDate) < new Date();
-                  return (
-                    <div
-                      key={c.id}
-                      className="p-3 rounded-lg border border-slate-200 bg-slate-50"
+            {user && user.role !== "COMUNIDAD" && (
+              <>
+                <div className="lg:col-span-4 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      CAPA Pendientes de Cierre
+                    </h2>
+                    <Link
+                      href="/capa"
+                      className="text-xs font-semibold text-[#0B2545] hover:underline"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-mono font-bold text-slate-700">
-                          {c.code}
-                        </span>
-                        <span
-                          className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${meta.badgeClass}`}
-                        >
-                          {meta.label}
-                        </span>
-                      </div>
-                      <p className="mt-1 text-sm font-medium text-slate-900 line-clamp-2">
-                        {c.title}
-                      </p>
-                      <div className="mt-1.5 flex items-center justify-between text-xs text-slate-600">
-                        <span className="truncate">{c.responsible}</span>
-                        <span
-                          className={`inline-flex items-center gap-1 shrink-0 ${
-                            overdue ? "text-rose-700 font-bold" : ""
-                          }`}
-                        >
-                          <Clock className="h-3.5 w-3.5" />
-                          {new Date(c.dueDate).toLocaleDateString("es-PE")}
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
-              <div className="flex items-center justify-between mb-3">
-                <h2 className="text-sm font-bold text-slate-900">
-                  Últimos Eventos
-                </h2>
-                <Link
-                  href="/auditoria"
-                  className="text-xs font-semibold text-[#0B2545] hover:underline"
-                >
-                  Ver todo
-                </Link>
-              </div>
-              <div className="space-y-3">
-                {data.recentAudits.slice(0, 5).map((log) => (
-                  <div key={log.id} className="flex gap-2.5 text-xs">
-                    <Activity className="h-4 w-4 text-[#0B2545] shrink-0 mt-0.5" />
-                    <div className="min-w-0">
-                      <p className="text-slate-800 leading-snug">
-                        <span className="font-bold">{log.actorName}</span> (
-                        {AUDIT_ACTION_LABELS[log.action] ?? log.action}):{" "}
-                        {log.summary}
-                      </p>
-                      <p className="text-xs text-slate-600 mt-0.5">
-                        {new Date(log.createdAt).toLocaleString("es-PE")}
-                      </p>
-                    </div>
+                      Gestionar
+                    </Link>
                   </div>
-                ))}
-              </div>
-            </div>
+                  <div className="space-y-3">
+                    {data.urgentCapas.map((c) => {
+                      const meta = CAPA_STATUS_META[c.status];
+                      const overdue = new Date(c.dueDate) < new Date();
+                      return (
+                        <Link
+                          key={c.id}
+                          href="/capa"
+                          className="block p-3 rounded-lg border border-slate-200 bg-slate-50 hover:border-[#0B2545] transition-colors"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-mono font-bold text-slate-700">
+                              {c.code}
+                            </span>
+                            <span
+                              className={`text-xs font-semibold px-2 py-0.5 rounded-full border ${meta.badgeClass}`}
+                            >
+                              {meta.label}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm font-medium text-slate-900 line-clamp-2">
+                            {c.title}
+                          </p>
+                          <div className="mt-1.5 flex items-center justify-between text-xs text-slate-600">
+                            <span className="truncate">{c.responsible}</span>
+                            <span
+                              className={`inline-flex items-center gap-1 shrink-0 ${
+                                overdue ? "text-rose-700 font-bold" : ""
+                              }`}
+                            >
+                              <Clock className="h-3.5 w-3.5" />
+                              {overdue ? "VENCIDA · " : ""}
+                              {new Date(c.dueDate).toLocaleDateString("es-PE")}
+                            </span>
+                          </div>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <div className="lg:col-span-3 bg-white rounded-xl border border-slate-200 p-5 shadow-2xs">
+                  <div className="flex items-center justify-between mb-3">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Últimos Eventos SST
+                    </h2>
+                    {(user.role === "CSST_APROBADOR" ||
+                      user.role === "AUTORIDAD_SIG") && (
+                      <Link
+                        href="/auditoria"
+                        className="text-xs font-semibold text-[#0B2545] hover:underline"
+                      >
+                        Ver todo
+                      </Link>
+                    )}
+                  </div>
+                  <div className="space-y-3">
+                    {data.recentAudits.slice(0, 5).map((log) => (
+                      <div key={log.id} className="flex gap-2.5 text-xs">
+                        <Activity className="h-4 w-4 text-[#0B2545] shrink-0 mt-0.5" />
+                        <div className="min-w-0">
+                          <p className="text-slate-800 leading-snug">
+                            <span className="font-bold">{log.actorName}</span> (
+                            {AUDIT_ACTION_LABELS[log.action] ?? log.action}):{" "}
+                            {log.summary}
+                          </p>
+                          <p className="text-xs text-slate-600 mt-0.5">
+                            {new Date(log.createdAt).toLocaleString("es-PE")}
+                          </p>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

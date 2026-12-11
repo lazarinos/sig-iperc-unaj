@@ -166,7 +166,7 @@ export async function POST(
         });
       }
 
-      // Si todas las CAPAs de un IPERC quedaron CERRADAS, se activa el Riesgo Residual real!
+      // Solo activa el Riesgo Residual si el IPERC vinculado está APROBADO, vigente y sin CAPAs abiertas
       if (targetStatus === "CERRADA" && updated.ipercRecordId) {
         const remainingOpen = await tx.capaAction.count({
           where: {
@@ -175,8 +175,12 @@ export async function POST(
           },
         });
         if (remainingOpen === 0) {
-          await tx.ipercRecord.update({
-            where: { id: updated.ipercRecordId },
+          await tx.ipercRecord.updateMany({
+            where: {
+              id: updated.ipercRecordId,
+              status: "APROBADO",
+              archivedAt: null,
+            },
             data: { residualActive: true },
           });
         }

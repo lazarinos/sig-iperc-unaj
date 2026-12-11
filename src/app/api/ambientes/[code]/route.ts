@@ -9,16 +9,51 @@ export async function GET(
     const { code } = await context.params;
     const environment = await prisma.environment.findUnique({
       where: { code: code.toUpperCase() },
-      include: {
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        type: true,
+        building: true,
+        capacity: true,
+        riskProfile: true,
         school: {
-          include: {
-            faculty: { include: { campus: true } },
+          select: {
+            code: true,
+            name: true,
+            faculty: {
+              select: {
+                code: true,
+                name: true,
+                campus: {
+                  select: {
+                    code: true,
+                    name: true,
+                  },
+                },
+              },
+            },
           },
         },
         ipercRecords: {
           where: { archivedAt: null, status: "APROBADO" },
           orderBy: { riskScore: "desc" },
           take: 5,
+          select: {
+            id: true,
+            code: true,
+            hazardCode: true,
+            hazardName: true,
+            hazardCategory: true,
+            riskEvent: true,
+            riskScore: true,
+            riskLevel: true,
+            resRiskScore: true,
+            resRiskLevel: true,
+            residualActive: true,
+            ctrlEpp: true,
+            ctrlAdmin: true,
+          },
         },
       },
     });

@@ -24,14 +24,25 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const environmentId = searchParams.get("environmentId");
   const riskLevel = searchParams.get("riskLevel");
+  const requestedStatus = searchParams.get("status");
+  // Por defecto exporta registros APROBADOS (evita mezclar borradores en auditoría SUNAFIL);
+  // CSST / Autoridad pueden solicitar ?status=ALL o un estado puntual.
+  const canExportDrafts =
+    auth.user.role === "CSST_APROBADOR" || auth.user.role === "AUTORIDAD_SIG";
+  const statusFilter =
+    requestedStatus === "ALL" && canExportDrafts
+      ? undefined
+      : requestedStatus && canExportDrafts
+        ? requestedStatus
+        : "APROBADO";
 
   try {
-
     const records = await prisma.ipercRecord.findMany({
       where: {
         archivedAt: null,
         ...(environmentId ? { environmentId } : {}),
         ...(riskLevel ? { riskLevel } : {}),
+        ...(statusFilter ? { status: statusFilter } : {}),
       },
       include: {
         environment: {
@@ -215,6 +226,20 @@ export async function GET(request: NextRequest) {
     });
 
     const buffer = await wb.xlsx.writeBuffer();
+
+    await prisma.auditLog
+      .create({
+        data: {
+          actorId: auth.user.id,
+          actorName: auth.user.name,
+          actorRole: auth.user.role,
+          action: "EXPORT_IPERC",
+          entityType: "IPERC",
+          entityId: environmentId ?? "MATRIZ_INSTITUCIONAL",
+          summary: `Exportó Excel oficial R.M. 050-2013-TR (${records.length} filas, estado: ${statusFilter ?? "TODOS"}).`,
+        },
+      })
+      .catch(() => {});
 
     return new NextResponse(Buffer.from(buffer), {
       status: 200,

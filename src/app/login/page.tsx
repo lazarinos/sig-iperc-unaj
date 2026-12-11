@@ -9,12 +9,17 @@ import {
   Mail,
   ArrowRight,
   AlertCircle,
-  ChevronDown,
-  ChevronUp,
   QrCode,
   Sparkles,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAuth } from "@/components/RoleContext";
+import { AccessibleModal } from "@/components/AccessibleModal";
+
+const ENABLE_DEMO_SWITCHER =
+  process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" ||
+  process.env.NODE_ENV !== "production";
 
 const DEMO_ACCOUNTS = [
   {
@@ -55,9 +60,10 @@ function LoginContent() {
   const { refreshUser } = useAuth();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [showDemo, setShowDemo] = useState(false);
+  const [demoModalOpen, setDemoModalOpen] = useState(false);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -69,7 +75,7 @@ function LoginContent() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password }),
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error ?? "No se pudo iniciar sesión.");
         setSubmitting(false);
@@ -78,7 +84,12 @@ function LoginContent() {
       await refreshUser();
       const next = searchParams.get("next");
       const safeNext =
-        next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+        next &&
+        next.startsWith("/") &&
+        !next.startsWith("//") &&
+        !next.startsWith("/\\")
+          ? next
+          : "/";
       router.replace(safeNext);
     } catch {
       setError("Error de conexión con el servidor.");
@@ -87,7 +98,7 @@ function LoginContent() {
   }
 
   return (
-    <div className="min-h-screen relative flex flex-col lg:flex-row items-stretch overflow-hidden bg-[#07172C]">
+    <main className="min-h-screen relative flex flex-col lg:flex-row items-stretch overflow-hidden bg-[#07172C]">
       {/* Fotografía real mejorada del campus UNAJ a pantalla completa y nitidez total */}
       <div
         className="absolute inset-0 bg-cover bg-center bg-no-repeat"
@@ -140,11 +151,11 @@ function LoginContent() {
         </div>
       </div>
 
-      {/* Columna derecha — Tarjeta limpia flotante de inicio de sesión */}
+      {/* Columna derecha — Tarjeta limpia flotante de geometría estable */}
       <div className="relative z-10 w-full lg:w-[480px] xl:w-[510px] flex items-center justify-center p-4 sm:p-8 lg:p-10">
         <div className="w-full max-w-md bg-white/95 backdrop-blur-xl rounded-3xl shadow-2xl shadow-black/35 border border-white/80 p-7 sm:p-9 space-y-6">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#B6891B]">
+            <p className="text-xs font-bold uppercase tracking-[0.14em] text-[#8A6510]">
               Acceso Institucional
             </p>
             <h2 className="text-2xl font-bold text-slate-900 mt-1">
@@ -179,7 +190,10 @@ function LoginContent() {
                 <Mail className="h-4 w-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
                   id="login-email"
+                  name="email"
                   type="email"
+                  autoComplete="username"
+                  aria-invalid={Boolean(error)}
                   required
                   placeholder="usuario@unaj.edu.pe"
                   value={email}
@@ -200,13 +214,30 @@ function LoginContent() {
                 <Lock className="h-4 w-4 text-slate-400 absolute left-3.5 top-3.5" />
                 <input
                   id="login-password"
-                  type="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  aria-invalid={Boolean(error)}
                   required
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full pl-10 pr-3.5 py-2.5 text-base sm:text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#0B2545] focus:border-transparent transition-all"
+                  className="w-full pl-10 pr-10 py-2.5 text-base sm:text-sm rounded-xl border border-slate-300 bg-white focus:outline-none focus:ring-2 focus:ring-[#0B2545] focus:border-transparent transition-all"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  aria-label={
+                    showPassword ? "Ocultar contraseña" : "Mostrar contraseña"
+                  }
+                  className="absolute right-2.5 top-2.5 p-1 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
+                >
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" />
+                  ) : (
+                    <Eye className="h-4 w-4" />
+                  )}
+                </button>
               </div>
             </div>
 
@@ -220,63 +251,19 @@ function LoginContent() {
             </button>
           </form>
 
-          {/* Selector colapsable para evaluación / demo */}
           <div className="pt-4 border-t border-slate-200 space-y-3">
-            <button
-              type="button"
-              onClick={() => setShowDemo((v) => !v)}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 transition-colors"
-            >
-              <span className="inline-flex items-center gap-2">
-                <Sparkles className="h-3.5 w-3.5 text-[#C59B27]" />
-                Cuentas de evaluación por rol (Demo UNAJ)
-              </span>
-              {showDemo ? (
-                <ChevronUp className="h-4 w-4 text-slate-500" />
-              ) : (
-                <ChevronDown className="h-4 w-4 text-slate-500" />
-              )}
-            </button>
-
-            {showDemo && (
-              <div className="space-y-2">
-                <p className="text-[11px] text-slate-500 px-1">
-                  Selecciona un perfil para probar su nivel de acceso (clave:{" "}
-                  <code className="font-mono text-slate-700">Unaj2026!</code>):
-                </p>
-                <div className="grid grid-cols-1 gap-1.5">
-                  {DEMO_ACCOUNTS.map((acc) => (
-                    <button
-                      key={acc.email}
-                      type="button"
-                      onClick={() => {
-                        setEmail(acc.email);
-                        setPassword("Unaj2026!");
-                      }}
-                      className={`text-left px-3 py-2 rounded-xl border transition-all ${
-                        email === acc.email
-                          ? "border-[#0B2545] bg-[#0B2545]/5"
-                          : "border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900">
-                          {acc.role}
-                        </span>
-                        <span className="text-[11px] font-mono text-slate-500 truncate">
-                          {acc.email}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-slate-600 mt-0.5">
-                        {acc.desc}
-                      </p>
-                    </button>
-                  ))}
-                </div>
-              </div>
+            {ENABLE_DEMO_SWITCHER && (
+              <button
+                type="button"
+                onClick={() => setDemoModalOpen(true)}
+                className="w-full flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700 transition-colors"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#8A6510]" />
+                Cuentas de evaluación por rol (Entorno Demo)
+              </button>
             )}
 
-            <div className="flex items-center justify-between pt-1 text-xs text-slate-500">
+            <div className="flex items-center justify-between pt-0.5 text-xs text-slate-600">
               <span>Segregación ISO 45001</span>
               <Link
                 href="/qr/LAB-AMB-01"
@@ -289,7 +276,47 @@ function LoginContent() {
           </div>
         </div>
       </div>
-    </div>
+
+      {/* Modal externo para demo: jamás altera ni estira la tarjeta principal de login */}
+      {ENABLE_DEMO_SWITCHER && (
+        <AccessibleModal
+          open={demoModalOpen}
+          onClose={() => setDemoModalOpen(false)}
+          title="Cuentas de evaluación por rol (Demo UNAJ)"
+          subtitle="Selecciona un perfil para autocompletar el correo en entorno de demostración."
+          maxWidth="max-w-lg"
+        >
+          <div className="space-y-2.5">
+            {DEMO_ACCOUNTS.map((acc) => (
+              <button
+                key={acc.email}
+                type="button"
+                onClick={() => {
+                  setEmail(acc.email);
+                  setPassword("Unaj2026!");
+                  setDemoModalOpen(false);
+                }}
+                className={`w-full text-left px-3.5 py-2.5 rounded-xl border transition-all ${
+                  email === acc.email
+                    ? "border-[#0B2545] bg-[#0B2545]/5"
+                    : "border-slate-200 hover:bg-slate-50"
+                }`}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-slate-900">
+                    {acc.role}
+                  </span>
+                  <span className="text-xs font-mono text-slate-600 truncate">
+                    {acc.email}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-600 mt-1">{acc.desc}</p>
+              </button>
+            ))}
+          </div>
+        </AccessibleModal>
+      )}
+    </main>
   );
 }
 

@@ -592,7 +592,7 @@ function IpercMatrixContent() {
           aria-label="Filtrar por ambiente"
           value={envFilter}
           onChange={(e) => setEnvFilter(e.target.value)}
-          className="text-sm rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-800"
+          className="w-full sm:w-auto sm:max-w-xs min-w-0 text-sm rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-800"
         >
           <option value="">Todos los laboratorios / áreas</option>
           {environments.map((env) => (
@@ -605,7 +605,7 @@ function IpercMatrixContent() {
           aria-label="Filtrar por nivel de riesgo"
           value={levelFilter}
           onChange={(e) => setLevelFilter(e.target.value)}
-          className="text-sm rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-800"
+          className="w-full sm:w-auto min-w-0 text-sm rounded-lg border border-slate-300 px-3 py-2 bg-white text-slate-800"
         >
           <option value="">Todos los niveles de riesgo</option>
           <option value="INTOLERABLE">Intolerable (25–36)</option>

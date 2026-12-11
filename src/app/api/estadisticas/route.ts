@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
       hoursWorked: d.hoursWorked,
       disablingInjuries: d.disablingInjuries,
       daysLost: d.daysLost,
+      fatalities: d.fatalities,
     });
 
     const stat = await prisma.$transaction(async (tx) => {
