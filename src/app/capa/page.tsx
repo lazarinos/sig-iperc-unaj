@@ -12,6 +12,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { AccessibleModal } from "@/components/AccessibleModal";
 import { ToastBanner, type ToastMessage } from "@/components/ToastBanner";
+import { RestrictedAccessCard } from "@/components/RestrictedAccessCard";
 import { useAuth } from "@/components/RoleContext";
 import {
   CAPA_STATUS_META,
@@ -60,6 +61,7 @@ export default function CapaPage() {
   const { user } = useAuth();
   const [capas, setCapas] = useState<CapaItem[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [restricted, setRestricted] = useState(false);
   const [mobileTab, setMobileTab] = useState<CapaStatus>("ABIERTA");
   const [activeModal, setActiveModal] = useState<{
     capa: CapaItem;
@@ -84,9 +86,18 @@ export default function CapaPage() {
   useEffect(() => {
     let active = true;
     fetch("/api/capa")
-      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((r) => {
+        if (r.status === 401 || r.status === 403) {
+          if (active) {
+            setRestricted(true);
+            setInitialLoading(false);
+          }
+          return null;
+        }
+        return r.ok ? r.json() : Promise.reject();
+      })
       .then((res) => {
-        if (active) {
+        if (active && res) {
           setCapas(res.capas ?? []);
           setInitialLoading(false);
         }
@@ -185,7 +196,9 @@ export default function CapaPage() {
         })}
       </div>
 
-      {initialLoading ? (
+      {restricted ? (
+        <RestrictedAccessCard title="Acciones Correctivas y Preventivas (CAPA)" />
+      ) : initialLoading ? (
         <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 animate-pulse">
           {[1, 2, 3, 4].map((i) => (
             <div key={i} className="h-64 rounded-xl bg-white border border-slate-200" />

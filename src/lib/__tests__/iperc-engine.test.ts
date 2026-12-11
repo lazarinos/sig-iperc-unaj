@@ -4,6 +4,7 @@ import {
   classifyRiskScore,
   evaluateIperc,
   getEffectiveRisk,
+  validateIpercTransition,
   validateResidualCoherence,
 } from "../iperc-engine";
 import {
@@ -98,6 +99,20 @@ describe("Motor Determinista IPERC — R.M. 050-2013-TR (Método 2)", () => {
     expect(sanitizeExcelCell("=CMD|' /C calc'!A0")).toBe("'=CMD|' /C calc'!A0");
     expect(sanitizeExcelCell("+1+1")).toBe("'+1+1");
     expect(sanitizeExcelCell("Control normal")).toBe("Control normal");
+  });
+
+  it("aplica máquina de estados estricta IPERC (impide aprobar OBSERVADO directamente)", () => {
+    expect(validateIpercTransition("OBSERVADO", "APROBADO").ok).toBe(false);
+    expect(validateIpercTransition("APROBADO", "EN_REVISION").ok).toBe(false);
+    expect(validateIpercTransition("APROBADO", "OBSERVADO", "corto").ok).toBe(false);
+    expect(
+      validateIpercTransition(
+        "APROBADO",
+        "OBSERVADO",
+        "Reapertura por incidente en laboratorio de química."
+      ).ok
+    ).toBe(true);
+    expect(validateIpercTransition("EN_REVISION", "APROBADO").ok).toBe(true);
   });
 });
 

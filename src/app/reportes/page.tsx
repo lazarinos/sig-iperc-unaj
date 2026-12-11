@@ -13,6 +13,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { AccessibleModal } from "@/components/AccessibleModal";
 import { ToastBanner, type ToastMessage } from "@/components/ToastBanner";
+import { RestrictedAccessCard } from "@/components/RestrictedAccessCard";
 import { useAuth } from "@/components/RoleContext";
 import {
   INCIDENT_STATUS_LABELS,
@@ -66,6 +67,7 @@ export default function ReportesPage() {
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [environments, setEnvironments] = useState<EnvOption[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [restricted, setRestricted] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
   const [showNewModal, setShowNewModal] = useState(false);
   const [investigateModal, setInvestigateModal] = useState<IncidentItem | null>(null);
@@ -103,12 +105,14 @@ export default function ReportesPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/incidentes").then((r) => (r.ok ? r.json() : Promise.reject())),
+      fetch("/api/incidentes").then((r) => {
+        if (r.status === 401 || r.status === 403) return { restricted: true };
+        return r.ok ? r.json() : Promise.reject();
+      }),
       fetch("/api/estructura").then((r) => (r.ok ? r.json() : Promise.reject())),
     ])
       .then(([incRes, structRes]) => {
         if (!active) return;
-        setIncidents(incRes.incidents ?? []);
         const envs: EnvOption[] = [];
         for (const c of structRes.campuses ?? []) {
           for (const f of c.faculties ?? []) {
@@ -123,6 +127,12 @@ export default function ReportesPage() {
         if (envs.length > 0) {
           setForm((p) => (p.environmentId ? p : { ...p, environmentId: envs[0].id }));
         }
+        if (incRes && "restricted" in incRes) {
+          setRestricted(true);
+          setInitialLoading(false);
+          return;
+        }
+        setIncidents(incRes.incidents ?? []);
         setInitialLoading(false);
       })
       .catch(() => {
@@ -294,7 +304,12 @@ export default function ReportesPage() {
         ))}
       </div>
 
-      {initialLoading ? (
+      {restricted ? (
+        <RestrictedAccessCard
+          title="Bandeja interna de investigación de incidentes"
+          description="El listado de reportes e investigaciones internas solo es visible para el CSST, Jefes de Laboratorio y Calidad. Como miembro de la comunidad UNAJ puedes enviar un nuevo reporte (incluso anónimo) usando el botón 'Nuevo Reporte' arriba o desde el QR del laboratorio."
+        />
+      ) : initialLoading ? (
         <div className="h-40 rounded-xl bg-white border border-slate-200 animate-pulse" />
       ) : visible.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-600">

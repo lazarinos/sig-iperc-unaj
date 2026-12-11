@@ -184,6 +184,50 @@ export default function DashboardPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {/* Banner Institucional UNAJ — sobrio y editorial */}
+          <div className="relative rounded-2xl overflow-hidden border border-slate-200/80 shadow-xs bg-[#0B2545] text-white">
+            <div
+              className="absolute inset-0 bg-cover bg-center opacity-35"
+              style={{
+                backgroundImage: "url('/images/unaj-dashboard-banner.jpg')",
+              }}
+              aria-hidden="true"
+            />
+            <div
+              className="absolute inset-0 bg-gradient-to-r from-[#071930]/95 via-[#0B2545]/85 to-[#0B2545]/55"
+              aria-hidden="true"
+            />
+            <div className="relative z-10 px-6 py-5 sm:px-7 sm:py-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-amber-200">
+                  Universidad Nacional de Juliaca · Sistema Integrado de Gestión
+                </p>
+                <h2 className="text-lg sm:text-xl font-bold tracking-tight text-white">
+                  Control Preventivo de Riesgos y Laboratorios Universitarios
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-200/90">
+                  {user && user.role !== "COMUNIDAD"
+                    ? `Sesión activa: ${user.name} (${user.roleLabel}). Gestión habilitada según segregación ISO 45001.`
+                    : "Portal público de transparencia SST (Ley N.° 29783). Inicia sesión para gestión interna de borradores, CAPAs, inspecciones y actas CSST."}
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <Link
+                  href="/iperc"
+                  className="px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 border border-white/20 backdrop-blur-xs text-xs font-semibold text-white transition-colors"
+                >
+                  Ver Matriz IPERC
+                </Link>
+                <Link
+                  href="/qr/LAB-AMB-01"
+                  className="px-3.5 py-2 rounded-xl bg-[#C59B27] hover:bg-[#d4a932] text-[#071930] text-xs font-bold transition-colors"
+                >
+                  Reportar Peligro QR
+                </Link>
+              </div>
+            </div>
+          </div>
+
           {/* KPI Strip — Todos clicables y con riesgo efectivo honesto */}
           <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
             <Link

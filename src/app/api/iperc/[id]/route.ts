@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth";
-import { evaluateIperc, validateResidualCoherence } from "@/lib/iperc-engine";
+import { getSessionUser, requireSession } from "@/lib/auth";
+import {
+  evaluateIperc,
+  validateIpercTransition,
+  validateResidualCoherence,
+  type IpercStatus,
+} from "@/lib/iperc-engine";
 
 const reviewIpercSchema = z.object({
   status: z.enum(["APROBADO", "OBSERVADO", "EN_REVISION"]),
@@ -53,8 +58,19 @@ export async function GET(
   context: { params: Promise<{ id: string }> }
 ) {
   const { id } = await context.params;
+  const session = await getSessionUser();
+  const isInternalStaff =
+    session !== null &&
+    (session.role === "CSST_APROBADOR" ||
+      session.role === "JEFE_LABORATORIO" ||
+      session.role === "AUTORIDAD_SIG");
+
   const record = await prisma.ipercRecord.findFirst({
-    where: { id, archivedAt: null },
+    where: {
+      id,
+      archivedAt: null,
+      ...(isInternalStaff ? {} : { status: "APROBADO" }),
+    },
     include: {
       environment: {
         include: {
@@ -129,6 +145,17 @@ export async function PUT(
           error:
             "Una matriz APROBADA no puede editarse directamente. El CSST debe marcarla como Observada o clonar una nueva versión para el periodo.",
           status: 409 as const,
+        };
+      }
+      if (
+        auth.user.role === "JEFE_LABORATORIO" &&
+        existing.assessedById &&
+        existing.assessedById !== auth.user.id
+      ) {
+        return {
+          error:
+            "Control de propiedad: Un Jefe de Laboratorio solo puede editar los registros IPERC que él mismo elaboró.",
+          status: 403 as const,
         };
       }
 
@@ -247,12 +274,14 @@ export async function PATCH(
 
     const { status, reviewNote } = parsed.data;
 
-    if (status === "OBSERVADO" && (!reviewNote || reviewNote.trim().length < 10)) {
+    const transition = validateIpercTransition(
+      existing.status as IpercStatus,
+      status as IpercStatus,
+      reviewNote
+    );
+    if (!transition.ok) {
       return NextResponse.json(
-        {
-          error:
-            "Para observar/devolver una matriz debe indicar el motivo técnico (mín. 10 caracteres).",
-        },
+        { error: transition.error ?? "Transición de estado IPERC inválida." },
         { status: 422 }
       );
     }

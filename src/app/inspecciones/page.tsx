@@ -12,6 +12,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { AccessibleModal } from "@/components/AccessibleModal";
 import { ToastBanner, type ToastMessage } from "@/components/ToastBanner";
+import { RestrictedAccessCard } from "@/components/RestrictedAccessCard";
 import { useAuth } from "@/components/RoleContext";
 import {
   computeInspectionMetrics,
@@ -65,6 +66,7 @@ export default function InspeccionesPage() {
   const [inspections, setInspections] = useState<InspectionRecord[]>([]);
   const [environments, setEnvironments] = useState<EnvOption[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
+  const [restricted, setRestricted] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -119,11 +121,19 @@ export default function InspeccionesPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/inspecciones").then((r) => (r.ok ? r.json() : Promise.reject())),
+      fetch("/api/inspecciones").then((r) => {
+        if (r.status === 401 || r.status === 403) return { restricted: true };
+        return r.ok ? r.json() : Promise.reject();
+      }),
       fetch("/api/estructura").then((r) => (r.ok ? r.json() : Promise.reject())),
     ])
       .then(([inspData, structData]) => {
         if (!active) return;
+        if (inspData && "restricted" in inspData) {
+          setRestricted(true);
+          setInitialLoading(false);
+          return;
+        }
         setInspections(inspData.inspections ?? []);
         const envs: EnvOption[] = [];
         for (const c of structData.campuses ?? []) {
@@ -229,7 +239,9 @@ export default function InspeccionesPage() {
       </div>
 
       <div className="min-h-[420px]">
-        {loadError ? (
+        {restricted ? (
+          <RestrictedAccessCard title="Inspecciones Internas de Seguridad y Bioseguridad" />
+        ) : loadError ? (
           <div role="alert" className="p-5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm">
             {loadError}
           </div>

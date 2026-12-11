@@ -237,6 +237,53 @@ export function calculateRiskReductionPct(
   return Math.max(0, Math.round(pct));
 }
 
+export type IpercStatus = "BORRADOR" | "EN_REVISION" | "OBSERVADO" | "APROBADO";
+
+const ALLOWED_IPERC_REVIEW_TRANSITIONS: Record<IpercStatus, IpercStatus[]> = {
+  BORRADOR: ["EN_REVISION", "OBSERVADO"],
+  EN_REVISION: ["APROBADO", "OBSERVADO"],
+  OBSERVADO: [], // Debe corregirse mediante edición (PUT) antes de volver a EN_REVISION
+  APROBADO: ["OBSERVADO"], // Solo se reabre observando con motivo técnico documentado
+};
+
+/**
+ * Máquina de estados estricta del ciclo de aprobación IPERC (ISO 45001).
+ */
+export function validateIpercTransition(
+  current: IpercStatus,
+  target: IpercStatus,
+  reviewNote?: string | null
+): { ok: boolean; error?: string } {
+  if (current === target) {
+    return { ok: false, error: `El registro IPERC ya se encuentra en estado ${current}.` };
+  }
+
+  const allowed = ALLOWED_IPERC_REVIEW_TRANSITIONS[current] ?? [];
+  if (!allowed.includes(target)) {
+    if (current === "OBSERVADO" && target === "APROBADO") {
+      return {
+        ok: false,
+        error:
+          "Una matriz OBSERVADA no puede aprobarse directamente: el responsable debe editarla y reenviarla a Revisión primero.",
+      };
+    }
+    return {
+      ok: false,
+      error: `Transición IPERC no permitida: ${current} → ${target}.`,
+    };
+  }
+
+  if (target === "OBSERVADO" && (!reviewNote || reviewNote.trim().length < 10)) {
+    return {
+      ok: false,
+      error:
+        "Para observar o reabrir una matriz IPERC debe registrar un sustento técnico (mín. 10 caracteres).",
+    };
+  }
+
+  return { ok: true };
+}
+
 export const RM050_RUBRIC = {
   idxA: [
     { value: 1, label: "1 — De 1 a 3 personas" },

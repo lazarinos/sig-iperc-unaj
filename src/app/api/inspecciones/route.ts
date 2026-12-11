@@ -27,6 +27,13 @@ const createInspectionSchema = z.object({
 
 export async function GET() {
   try {
+    const auth = await requireSession([
+      "CSST_APROBADOR",
+      "JEFE_LABORATORIO",
+      "AUTORIDAD_SIG",
+    ]);
+    if (auth.error) return auth.error;
+
     const inspections = await prisma.inspection.findMany({
       include: {
         environment: {

@@ -1,10 +1,17 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getSessionUser } from "@/lib/auth";
 import { isCapaOverdue, type CapaStatus } from "@/lib/capa-state-machine";
 import { classifyRiskScore, getEffectiveRisk } from "@/lib/iperc-engine";
 
 export async function GET() {
   try {
+    const session = await getSessionUser();
+    const isInternalStaff =
+      session !== null &&
+      (session.role === "CSST_APROBADOR" ||
+        session.role === "JEFE_LABORATORIO" ||
+        session.role === "AUTORIDAD_SIG");
     const [
       ipercs,
       capas,
@@ -281,8 +288,10 @@ export async function GET() {
       byFaculty: Array.from(facultyMap.values()),
       topEnvironments,
       governanceIndicators,
-      recentAudits,
-      urgentCapas: capas.filter((c) => c.status !== "CERRADA").slice(0, 5),
+      recentAudits: isInternalStaff ? recentAudits : [],
+      urgentCapas: isInternalStaff
+        ? capas.filter((c) => c.status !== "CERRADA").slice(0, 5)
+        : [],
     });
   } catch (error) {
     console.error("Dashboard API error:", error);

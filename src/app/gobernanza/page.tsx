@@ -13,6 +13,7 @@ import {
 import { AppShell } from "@/components/AppShell";
 import { AccessibleModal } from "@/components/AccessibleModal";
 import { ToastBanner, type ToastMessage } from "@/components/ToastBanner";
+import { RestrictedAccessCard } from "@/components/RestrictedAccessCard";
 import { useAuth } from "@/components/RoleContext";
 import { computeSafetyIndices } from "@/lib/safety-stats";
 
@@ -81,6 +82,7 @@ export default function GobernanzaPage() {
   const { user } = useAuth();
   const [tab, setTab] = useState<TabId>("capacitaciones");
   const [initialLoading, setInitialLoading] = useState(true);
+  const [restricted, setRestricted] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
@@ -189,13 +191,31 @@ export default function GobernanzaPage() {
   useEffect(() => {
     let active = true;
     Promise.all([
-      fetch("/api/capacitaciones").then((r) => (r.ok ? r.json() : Promise.reject())),
-      fetch("/api/estadisticas").then((r) => (r.ok ? r.json() : Promise.reject())),
-      fetch("/api/legal").then((r) => (r.ok ? r.json() : Promise.reject())),
-      fetch("/api/csst").then((r) => (r.ok ? r.json() : Promise.reject())),
+      fetch("/api/capacitaciones").then((r) =>
+        r.status === 401 || r.status === 403 ? { restricted: true } : r.ok ? r.json() : Promise.reject()
+      ),
+      fetch("/api/estadisticas").then((r) =>
+        r.status === 401 || r.status === 403 ? { restricted: true } : r.ok ? r.json() : Promise.reject()
+      ),
+      fetch("/api/legal").then((r) =>
+        r.status === 401 || r.status === 403 ? { restricted: true } : r.ok ? r.json() : Promise.reject()
+      ),
+      fetch("/api/csst").then((r) =>
+        r.status === 401 || r.status === 403 ? { restricted: true } : r.ok ? r.json() : Promise.reject()
+      ),
     ])
       .then(([tData, sData, lData, cData]) => {
         if (!active) return;
+        if (
+          (tData && "restricted" in tData) ||
+          (sData && "restricted" in sData) ||
+          (lData && "restricted" in lData) ||
+          (cData && "restricted" in cData)
+        ) {
+          setRestricted(true);
+          setInitialLoading(false);
+          return;
+        }
         setTrainings(tData.trainings ?? []);
         setStats(sData.stats ?? []);
         setLegal(lData.requirements ?? []);
@@ -446,7 +466,9 @@ export default function GobernanzaPage() {
 
       {/* Contenedor con min-height estable */}
       <div className="min-h-[460px]">
-        {loadError ? (
+        {restricted ? (
+          <RestrictedAccessCard title="Gobernanza SIG — Actas CSST, Matriz Legal y Estadísticas" />
+        ) : loadError ? (
           <div role="alert" className="p-5 rounded-xl bg-rose-50 border border-rose-300 text-rose-900 text-sm">
             {loadError}
           </div>

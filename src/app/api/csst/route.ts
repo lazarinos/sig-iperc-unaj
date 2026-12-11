@@ -26,6 +26,13 @@ const createMeetingSchema = z
 
 export async function GET() {
   try {
+    const auth = await requireSession([
+      "CSST_APROBADOR",
+      "JEFE_LABORATORIO",
+      "AUTORIDAD_SIG",
+    ]);
+    if (auth.error) return auth.error;
+
     const meetings = await prisma.csstMeeting.findMany({
       orderBy: { meetingDate: "desc" },
     });

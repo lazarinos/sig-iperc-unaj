@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { requireSession } from "@/lib/auth";
+import { getSessionUser, requireSession } from "@/lib/auth";
 
 const createDocSchema = z.object({
   code: z.string().min(4),
@@ -23,7 +23,15 @@ const createDocSchema = z.object({
 
 export async function GET() {
   try {
+    const session = await getSessionUser();
+    const isInternalStaff =
+      session !== null &&
+      (session.role === "CSST_APROBADOR" ||
+        session.role === "JEFE_LABORATORIO" ||
+        session.role === "AUTORIDAD_SIG");
+
     const documents = await prisma.sigDocument.findMany({
+      where: isInternalStaff ? undefined : { status: "VIGENTE" },
       orderBy: [{ level: "asc" }, { code: "asc" }],
     });
     return NextResponse.json({ documents });

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { evaluateIperc, validateResidualCoherence } from "@/lib/iperc-engine";
-import { requireSession } from "@/lib/auth";
+import { getSessionUser, requireSession } from "@/lib/auth";
 import { nextSequentialCode } from "@/lib/sequences";
 
 const createIpercSchema = z.object({
@@ -57,12 +57,22 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status");
     const search = searchParams.get("search")?.trim().toLowerCase();
 
+    const session = await getSessionUser();
+    const isInternalStaff =
+      session !== null &&
+      (session.role === "CSST_APROBADOR" ||
+        session.role === "JEFE_LABORATORIO" ||
+        session.role === "AUTORIDAD_SIG");
+
+    // Ley N° 29783 Art. 35: El público y comunidad solo visualizan matrices IPERC APROBADAS.
+    const effectiveStatus = isInternalStaff ? status : "APROBADO";
+
     const records = await prisma.ipercRecord.findMany({
       where: {
         archivedAt: null,
         ...(environmentId ? { environmentId } : {}),
         ...(riskLevel ? { riskLevel } : {}),
-        ...(status ? { status } : {}),
+        ...(effectiveStatus ? { status: effectiveStatus } : {}),
       },
       include: {
         environment: {

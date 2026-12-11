@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
-import { getSessionUser } from "@/lib/auth";
+import { requireSession } from "@/lib/auth";
 import { nextSequentialCode } from "@/lib/sequences";
 
 const createIncidentSchema = z.object({
@@ -41,12 +41,12 @@ const createIncidentSchema = z.object({
 
 export async function GET() {
   try {
-    const session = await getSessionUser();
-    const canSeePii =
-      session &&
-      (session.role === "CSST_APROBADOR" ||
-        session.role === "AUTORIDAD_SIG" ||
-        session.role === "JEFE_LABORATORIO");
+    const auth = await requireSession([
+      "CSST_APROBADOR",
+      "JEFE_LABORATORIO",
+      "AUTORIDAD_SIG",
+    ]);
+    if (auth.error) return auth.error;
 
     const incidents = await prisma.incidentReport.findMany({
       include: {
@@ -62,12 +62,7 @@ export async function GET() {
 
     const sanitized = incidents.map((i) => ({
       ...i,
-      reporterEmail: canSeePii ? i.reporterEmail : null,
-      reporterName: canSeePii
-        ? i.reporterName
-        : i.isAnonymous
-        ? "Reporte Anónimo"
-        : "Comunidad UNAJ",
+      reporterName: i.isAnonymous ? "Reporte Anónimo" : i.reporterName,
     }));
 
     return NextResponse.json({ incidents: sanitized });
