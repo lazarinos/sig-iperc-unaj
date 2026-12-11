@@ -1,0 +1,151 @@
+import { describe, expect, it } from "vitest";
+import {
+  calculateRiskReductionPct,
+  classifyRiskScore,
+  evaluateIperc,
+  getEffectiveRisk,
+  validateResidualCoherence,
+} from "../iperc-engine";
+import {
+  canTransitionCapa,
+  validateCapaTransition,
+} from "../capa-state-machine";
+import { sanitizeExcelCell } from "../labels";
+import {
+  computeInspectionMetrics,
+  computeSafetyIndices,
+} from "../safety-stats";
+
+describe("Motor Determinista IPERC — R.M. 050-2013-TR (Método 2)", () => {
+  it("calcula correctamente P = A+B+C+D y NR = P * S en los 5 niveles", () => {
+    const trivial = evaluateIperc({ idxA: 1, idxB: 1, idxC: 1, idxD: 1, severity: 1 });
+    expect(trivial.probability).toBe(4);
+    expect(trivial.riskScore).toBe(4);
+    expect(trivial.riskLevel).toBe("TRIVIAL");
+    expect(trivial.isSignificant).toBe(false);
+
+    const tolerable = evaluateIperc({ idxA: 2, idxB: 2, idxC: 1, idxD: 1, severity: 1 });
+    expect(tolerable.riskScore).toBe(6);
+    expect(tolerable.riskLevel).toBe("TOLERABLE");
+
+    const moderado = evaluateIperc({ idxA: 2, idxB: 2, idxC: 2, idxD: 2, severity: 2 });
+    expect(moderado.riskScore).toBe(16);
+    expect(moderado.riskLevel).toBe("MODERADO");
+    expect(moderado.isSignificant).toBe(true);
+
+    const importante = evaluateIperc({ idxA: 3, idxB: 2, idxC: 2, idxD: 3, severity: 2 });
+    expect(importante.riskScore).toBe(20);
+    expect(importante.riskLevel).toBe("IMPORTANTE");
+
+    const intolerable = evaluateIperc({ idxA: 3, idxB: 3, idxC: 3, idxD: 3, severity: 3 });
+    expect(intolerable.probability).toBe(12);
+    expect(intolerable.riskScore).toBe(36);
+    expect(intolerable.riskLevel).toBe("INTOLERABLE");
+  });
+
+  it("rechaza índices fuera de rango 1-3", () => {
+    expect(() =>
+      evaluateIperc({ idxA: 0, idxB: 1, idxC: 1, idxD: 1, severity: 1 })
+    ).toThrow(RangeError);
+    expect(() => classifyRiskScore(37)).toThrow(RangeError);
+  });
+
+  it("bloquea reducción ilegal de Severidad sin Eliminación o Sustitución (ISO 45001)", () => {
+    const initial = evaluateIperc({ idxA: 3, idxB: 2, idxC: 2, idxD: 2, severity: 3 });
+    const residualLowerS = evaluateIperc({ idxA: 2, idxB: 1, idxC: 1, idxD: 2, severity: 2 });
+
+    const rejected = validateResidualCoherence({
+      initial,
+      residual: residualLowerS,
+      ctrlElimination: "no aplica",
+      ctrlSubstitution: "ninguna",
+    });
+    expect(rejected.ok).toBe(false);
+
+    const accepted = validateResidualCoherence({
+      initial,
+      residual: residualLowerS,
+      ctrlElimination: "N/A",
+      ctrlSubstitution: "Sustituir reactivo corrosivo por alternativa inocua",
+    });
+    expect(accepted.ok).toBe(true);
+  });
+
+  it("reporta el riesgo inicial como efectivo mientras residualActive=false", () => {
+    const pending = getEffectiveRisk({
+      riskScore: 30,
+      riskLevel: "INTOLERABLE",
+      resRiskScore: 12,
+      resRiskLevel: "MODERADO",
+      residualActive: false,
+    });
+    expect(pending.score).toBe(30);
+    expect(pending.level).toBe("INTOLERABLE");
+
+    const verified = getEffectiveRisk({
+      riskScore: 30,
+      riskLevel: "INTOLERABLE",
+      resRiskScore: 12,
+      resRiskLevel: "MODERADO",
+      residualActive: true,
+    });
+    expect(verified.score).toBe(12);
+    expect(verified.level).toBe("MODERADO");
+  });
+
+  it("calcula reducción porcentual y sanitiza inyección de fórmulas Excel", () => {
+    expect(calculateRiskReductionPct(30, 12)).toBe(60);
+    expect(sanitizeExcelCell("=CMD|' /C calc'!A0")).toBe("'=CMD|' /C calc'!A0");
+    expect(sanitizeExcelCell("+1+1")).toBe("'+1+1");
+    expect(sanitizeExcelCell("Control normal")).toBe("Control normal");
+  });
+});
+
+describe("Máquina de Estados CAPA (Instalación != Eficacia)", () => {
+  it("impide saltar directamente de ABIERTA a CERRADA", () => {
+    expect(canTransitionCapa("ABIERTA", "CERRADA")).toBe(false);
+    const res = validateCapaTransition("ABIERTA", "CERRADA", {
+      effectivenessNote: "Nota larga de prueba verificada en campo",
+      verifiedBy: "CSST UNAJ",
+    });
+    expect(res.ok).toBe(false);
+  });
+
+  it("exige evidencia para verificación y nota de eficacia para cierre", () => {
+    expect(
+      validateCapaTransition("EN_PROGRESO", "EN_VERIFICACION", {
+        evidenceSummary: "Se instaló guarda metálica con microswitch.",
+      }).ok
+    ).toBe(true);
+    expect(
+      validateCapaTransition("EN_VERIFICACION", "CERRADA", {
+        effectivenessNote: "Verificado en campo durante práctica sin obstrucciones.",
+        verifiedBy: "Ing. Roberto Quispe",
+      }).ok
+    ).toBe(true);
+  });
+});
+
+describe("Estadísticas SST (R.M. 050-2013-TR) e Inspecciones", () => {
+  it("calcula IF, IG e IA con la fórmula oficial de 1,000,000 HHT", () => {
+    const idx = computeSafetyIndices({
+      hoursWorked: 200_000,
+      disablingInjuries: 1,
+      daysLost: 4,
+    });
+    expect(idx.freqIndex).toBe(5);
+    expect(idx.sevIndex).toBe(20);
+    expect(idx.accIndex).toBe(0.1);
+  });
+
+  it("calcula conformidad y hallazgos en checklist de inspección", () => {
+    const res = computeInspectionMetrics([
+      { item: "Extintores", status: "CONFORME" },
+      { item: "Lavaojos", status: "NO_CONFORME" },
+      { item: "Caldera", status: "NA" },
+    ]);
+    expect(res.conformityPct).toBe(50);
+    expect(res.findingsCount).toBe(1);
+    expect(res.status).toBe("CON_HALLAZGOS");
+  });
+});

@@ -1,0 +1,365 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  role         String   // CSST_APROBADOR | JEFE_LABORATORIO | AUTORIDAD_SIG | COMUNIDAD
+  roleLabel    String
+  department   String
+  passwordHash String
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+
+  @@index([role])
+}
+
+model Sequence {
+  key   String @id // e.g. IPERC-2026, CAPA-2026, REP-2026
+  value Int    @default(0)
+}
+
+model Campus {
+  id        String    @id @default(cuid())
+  code      String    @unique
+  name      String
+  address   String
+  district  String
+  summary   String?
+  faculties Faculty[]
+  createdAt DateTime  @default(now())
+}
+
+model Faculty {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  dean      String?
+  campusId  String
+  campus    Campus   @relation(fields: [campusId], references: [id], onDelete: Restrict)
+  schools   School[]
+  createdAt DateTime @default(now())
+
+  @@index([campusId])
+}
+
+model School {
+  id           String        @id @default(cuid())
+  code         String        @unique
+  name         String
+  director     String?
+  facultyId    String
+  faculty      Faculty       @relation(fields: [facultyId], references: [id], onDelete: Restrict)
+  environments Environment[]
+  createdAt    DateTime      @default(now())
+
+  @@index([facultyId])
+}
+
+model Environment {
+  id           String           @id @default(cuid())
+  code         String           @unique // e.g. LAB-AMB-01 (QR URL)
+  name         String
+  type         String           // LABORATORIO | TALLER | PLANTA_PILOTO | COMPUTO | AULA | SERVICIO | OFICINA
+  building     String
+  responsible  String
+  capacity     Int              @default(30)
+  riskProfile  String?
+  schoolId     String
+  school       School           @relation(fields: [schoolId], references: [id], onDelete: Restrict)
+  ipercRecords IpercRecord[]
+  incidents    IncidentReport[]
+  inspections  Inspection[]
+  createdAt    DateTime         @default(now())
+
+  @@index([schoolId])
+}
+
+model IpercRecord {
+  id               String       @id @default(cuid())
+  code             String       @unique
+  period           String       @default("2026-II")
+  environmentId    String
+  environment      Environment  @relation(fields: [environmentId], references: [id], onDelete: Restrict)
+
+  // D.S. 002-2020-TR / R.M. 050-2013-TR
+  jobPosition      String       @default("Docente / Técnico de Laboratorio")
+  vulnerableGroup  String?      // Gestantes, lactancia, discapacidad, enfoque de género
+  processName      String
+  activity         String
+  task             String
+  condition        String       @default("RUTINARIA") // RUTINARIA | NO_RUTINARIA | EMERGENCIA
+  hazardCode       String
+  hazardName       String
+  hazardCategory   String       // SEGURIDAD | FISICO | QUIMICO | BIOLOGICO | ERGONOMICO | PSICOSOCIAL | EMERGENCIA
+  riskEvent        String
+  consequence      String
+  legalRequirement String?
+  existingControls String
+
+  // R.M. 050-2013-TR (Método 2) — Evaluación Inicial
+  idxA             Int
+  idxB             Int
+  idxC             Int
+  idxD             Int
+  probability      Int
+  severity         Int
+  riskScore        Int
+  riskLevel        String       // TRIVIAL | TOLERABLE | MODERADO | IMPORTANTE | INTOLERABLE
+  isSignificant    Boolean      @default(false)
+
+  // Jerarquía de Controles (ISO 45001 / Ley 29783)
+  ctrlElimination  String?
+  ctrlSubstitution String?
+  ctrlEngineering  String?
+  ctrlAdmin        String?
+  ctrlEpp          String?
+
+  // Evaluación Residual Proyectada vs Efectiva
+  resIdxA          Int
+  resIdxB          Int
+  resIdxC          Int
+  resIdxD          Int
+  resProbability   Int
+  resSeverity      Int
+  resRiskScore     Int
+  resRiskLevel     String
+  residualActive   Boolean      @default(false) // true SOLO cuando controles/CAPAs han sido verificados
+
+  // Gobernanza y Aprobación CSST
+  status           String       @default("BORRADOR") // BORRADOR | EN_REVISION | APROBADO | OBSERVADO
+  assessedBy       String
+  assessedById     String?
+  approvedBy       String?
+  approvedById     String?
+  approvedAt       DateTime?
+  reviewNote       String?
+  archivedAt       DateTime?    // Baja lógica: nunca borrado físico (D.S. 005-2012-TR Art. 35)
+
+  capas            CapaAction[]
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@index([environmentId])
+  @@index([riskLevel])
+  @@index([status])
+  @@index([archivedAt])
+}
+
+model CapaAction {
+  id                String          @id @default(cuid())
+  code              String          @unique
+  title             String
+  description       String
+  hierarchyLevel    String          // ELIMINACION | SUSTITUCION | INGENIERIA | ADMINISTRATIVO | EPP
+  sourceType        String          // IPERC | INCIDENTE | INSPECCION
+  priority          String          @default("ALTA") // BAJA | MEDIA | ALTA | CRITICA
+  responsible       String
+  dueDate           DateTime
+  status            String          @default("ABIERTA") // ABIERTA | EN_PROGRESO | EN_VERIFICACION | CERRADA
+  progressNote      String?
+  evidenceSummary   String?
+  evidencePhotoUrl  String?
+  submittedById     String?
+  verifiedBy        String?
+  verifiedById      String?
+  verifiedAt        DateTime?
+  effectivenessNote String?
+
+  ipercRecordId     String?
+  ipercRecord       IpercRecord?    @relation(fields: [ipercRecordId], references: [id], onDelete: Restrict)
+  incidentReportId  String?
+  incidentReport    IncidentReport? @relation(fields: [incidentReportId], references: [id], onDelete: Restrict)
+
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  @@index([status])
+  @@index([dueDate])
+  @@index([ipercRecordId])
+  @@index([incidentReportId])
+}
+
+model IncidentReport {
+  id                 String       @id @default(cuid())
+  code               String       @unique
+  environmentId      String
+  environment        Environment  @relation(fields: [environmentId], references: [id], onDelete: Restrict)
+  type               String       // CONDICION_SUBESTANDAR | ACTO_SUBESTANDAR | CUASI_ACCIDENTE | INCIDENTE | ACCIDENTE_LEVE | EMERGENCIA
+  severity           String       // BAJA | MEDIA | ALTA | CRITICA
+  title              String
+  description        String
+  immediateAction    String?
+  photoDataUrl       String?
+  isAnonymous        Boolean      @default(false)
+  reporterName       String
+  reporterRole       String       // ESTUDIANTE | DOCENTE | TECNICO_LAB | ADMINISTRATIVO
+  reporterEmail      String?
+  sourceChannel      String       @default("WEB") // WEB | QR_LABORATORIO
+  status             String       @default("REPORTADO") // REPORTADO | EN_EVALUACION | EN_ACCION | CERRADO
+
+  // Investigación de Causa Raíz (ISO 45001:10.2 / R.M. 050-2013-TR)
+  rootCauseImmediate String?
+  rootCauseBasic     String?
+  investigationNotes String?
+  closedBy           String?
+  closedAt           DateTime?
+
+  capas              CapaAction[]
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+
+  @@index([environmentId])
+  @@index([status])
+  @@index([severity])
+}
+
+model SigDocument {
+  id         String   @id @default(cuid())
+  code       String   @unique // e.g. UNAJ-SST-PETS-001-R01
+  title      String
+  level      String   // L1_MANUAL | L2_POLITICA | L3_PROCEDIMIENTO | L4_PROTOCOLO_PETS | L5_REGISTRO
+  version    String   @default("R01")
+  area       String
+  isoClause  String
+  status     String   @default("EN_APROBACION") // BORRADOR | EN_APROBACION | VIGENTE | OBSOLETO
+  owner      String
+  approvedBy String?
+  approvedAt DateTime?
+  reviewDate DateTime
+  summary    String
+  fileName   String?
+  fileUrl    String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([status])
+  @@index([level])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorName  String
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  metadata   String?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model Inspection {
+  id            String      @id @default(cuid())
+  code          String      @unique // INSP-2026-001
+  environmentId String
+  environment   Environment @relation(fields: [environmentId], references: [id], onDelete: Restrict)
+  type          String      // PROGRAMADA | BIOSEGURIDAD_RC_SBQR | EMERGENCIA | PRE_OPERACIONAL
+  inspectorName String
+  inspectorId   String?
+  inspectedAt   DateTime
+  checklistJson String      // JSON array de { item, status: CONFORME|NO_CONFORME|NA, observation }
+  conformityPct Int
+  findingsCount Int
+  summary       String
+  status        String      @default("CON_HALLAZGOS") // CONFORME | CON_HALLAZGOS | CERRADA
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@index([environmentId])
+  @@index([status])
+}
+
+model TrainingSession {
+  id              String   @id @default(cuid())
+  code            String   @unique // CAP-2026-001
+  title           String
+  topicType       String   // INDUCCION | CAPACITACION_LEY29783 | ENTRENAMIENTO_PETS | SIMULACRO
+  instructor      String
+  facultyScope    String
+  scheduledDate   DateTime
+  durationHours   Float    @default(2)
+  targetAudience  String
+  attendeesCount  Int      @default(0)
+  evaluatedCount  Int      @default(0)
+  avgScore        Float?
+  status          String   @default("PROGRAMADA") // PROGRAMADA | EJECUTADA
+  evidenceSummary String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([status])
+  @@index([scheduledDate])
+}
+
+model LegalRequirement {
+  id               String   @id @default(cuid())
+  code             String   @unique // LEG-001
+  normName         String   // Ej. Ley N° 29783
+  article          String
+  category         String   // SST_GENERAL | BIOSEGURIDAD | EMERGENCIA | ERGONOMIA | AMBIENTAL | SUNEDU_CBC
+  requirement      String
+  applicableArea   String
+  complianceStatus String   @default("PARCIAL") // CUMPLE | PARCIAL | NO_CUMPLE
+  evidence         String?
+  responsible      String
+  lastEvaluatedAt  DateTime @default(now())
+  nextReviewDate   DateTime
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([complianceStatus])
+  @@index([category])
+}
+
+model CsstMeeting {
+  id            String   @id @default(cuid())
+  code          String   @unique // ACTA-CSST-2026-01
+  sessionNumber Int
+  sessionType   String   @default("ORDINARIA") // ORDINARIA | EXTRAORDINARIA
+  meetingDate   DateTime
+  quorumCount   Int
+  totalMembers  Int      @default(8)
+  presidentName String
+  secretaryName String
+  agenda        String
+  agreements    String
+  status        String   @default("BORRADOR") // BORRADOR | APROBADA
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([meetingDate])
+}
+
+model MonthlySafetyStat {
+  id                String   @id @default(cuid())
+  period            String   @unique // 2026-08
+  year              Int
+  month             Int
+  exposedWorkers    Int
+  hoursWorked       Int
+  disablingInjuries Int      @default(0)
+  daysLost          Int      @default(0)
+  fatalities        Int      @default(0)
+  incidentsCount    Int      @default(0)
+  freqIndex         Float    @default(0)
+  sevIndex          Float    @default(0)
+  accIndex          Float    @default(0)
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([year, month])
+}

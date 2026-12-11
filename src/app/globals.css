@@ -1,0 +1,62 @@
+@import "tailwindcss";
+
+:root {
+  --background: #f8fafc;
+  --foreground: #0f172a;
+  --unaj-navy: #0b2545;
+  --unaj-navy-light: #133863;
+  --unaj-gold: #c59b27;
+}
+
+html {
+  overflow-y: auto;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* OverlayScrollbars — barra flotante elegante que ocupa 0px y evita saltos al cambiar de ruta */
+.os-theme-unaj {
+  --os-size: 9px;
+  --os-padding-perpendicular: 2px;
+  --os-padding-axis: 4px;
+  --os-track-border-radius: 9999px;
+  --os-handle-border-radius: 9999px;
+  --os-handle-bg: rgba(11, 37, 69, 0.28);
+  --os-handle-bg-hover: rgba(11, 37, 69, 0.48);
+  --os-handle-bg-active: rgba(197, 155, 39, 0.85);
+}
+
+@media print {
+  .os-scrollbar {
+    display: none !important;
+  }
+  @page {
+    size: landscape;
+    margin: 10mm;
+  }
+  .no-print {
+    display: none !important;
+  }
+  html {
+    overflow: visible !important;
+  }
+  body {
+    background: #ffffff !important;
+    font-size: 11px !important;
+  }
+  .print-reset-layout {
+    padding-left: 0 !important;
+    margin: 0 !important;
+    max-width: 100% !important;
+  }
+  .print-overflow-visible {
+    overflow: visible !important;
+  }
+}
