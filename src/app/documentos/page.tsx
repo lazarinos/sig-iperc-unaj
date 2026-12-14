@@ -162,19 +162,21 @@ export default function DocumentosPage() {
                 <th className="py-3 px-4">Documento y Alcance</th>
                 <th className="py-3 px-4">Cláusula ISO / Norma</th>
                 <th className="py-3 px-4 text-center">Estado</th>
-                <th className="py-3 px-4 text-right">Gobernanza</th>
+                {user?.canApproveDocs && (
+                  <th className="py-3 px-4 text-right">Gobernanza</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200">
               {initialLoading ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-600">
+                  <td colSpan={user?.canApproveDocs ? 5 : 4} className="py-8 text-center text-slate-600">
                     Cargando documentos controlados...
                   </td>
                 </tr>
               ) : docs.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-slate-600">
+                  <td colSpan={user?.canApproveDocs ? 5 : 4} className="py-8 text-center text-slate-600">
                     No existen documentos registrados.
                   </td>
                 </tr>
@@ -217,28 +219,30 @@ export default function DocumentosPage() {
                           {doc.approvedBy ?? "Pendiente CSST"}
                         </p>
                       </td>
-                      <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        {user?.canApproveDocs && doc.status !== "VIGENTE" && (
-                          <button
-                            type="button"
-                            onClick={() => handleDocStatus(doc, "VIGENTE")}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
-                          >
-                            <CheckCircle2 className="h-3.5 w-3.5" />
-                            Aprobar
-                          </button>
-                        )}
-                        {user?.canApproveDocs && doc.status === "VIGENTE" && (
-                          <button
-                            type="button"
-                            onClick={() => handleDocStatus(doc, "OBSOLETO")}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
-                          >
-                            <Archive className="h-3.5 w-3.5" />
-                            Obsoletar
-                          </button>
-                        )}
-                      </td>
+                      {user?.canApproveDocs && (
+                        <td className="py-3.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                          {doc.status !== "VIGENTE" && (
+                            <button
+                              type="button"
+                              onClick={() => handleDocStatus(doc, "VIGENTE")}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold hover:bg-emerald-800"
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Aprobar
+                            </button>
+                          )}
+                          {doc.status === "VIGENTE" && (
+                            <button
+                              type="button"
+                              onClick={() => handleDocStatus(doc, "OBSOLETO")}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 text-xs font-semibold hover:bg-slate-100"
+                            >
+                              <Archive className="h-3.5 w-3.5" />
+                              Obsoletar
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
                   );
                 })

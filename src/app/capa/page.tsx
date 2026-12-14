@@ -302,19 +302,12 @@ export default function CapaPage() {
 
                           {user && user.role !== "COMUNIDAD" && (
                             <div className="pt-2 border-t border-slate-200 flex flex-wrap gap-1.5">
-                              {nextStates.map((target) => {
-                                const needsVerifier =
-                                  target === "CERRADA" && !user.canVerifyCapa;
-                                return (
+                              {nextStates
+                                .filter((target) => target !== "CERRADA" || user.canVerifyCapa)
+                                .map((target) => (
                                   <button
                                     key={target}
                                     type="button"
-                                    disabled={needsVerifier}
-                                    title={
-                                      needsVerifier
-                                        ? "Solo el CSST o la Oficina de Calidad puede verificar eficacia y cerrar una CAPA"
-                                        : undefined
-                                    }
                                     onClick={() => {
                                       setErrorMsg(null);
                                       setNoteInput("");
@@ -322,7 +315,7 @@ export default function CapaPage() {
                                     }}
                                     className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1.5 rounded-lg transition-colors ${
                                       target === "CERRADA"
-                                        ? "bg-emerald-700 text-white hover:bg-emerald-800 disabled:bg-slate-200 disabled:text-slate-500"
+                                        ? "bg-emerald-700 text-white hover:bg-emerald-800"
                                         : "bg-[#0B2545] text-white hover:bg-[#133863]"
                                     }`}
                                   >
@@ -333,8 +326,7 @@ export default function CapaPage() {
                                     )}
                                     {CAPA_STATUS_META[target].label}
                                   </button>
-                                );
-                              })}
+                                ))}
                             </div>
                           )}
                         </div>

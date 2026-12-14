@@ -43,6 +43,7 @@ const NAV_GROUPS: Array<{
   items: Array<{
     href: string;
     label: string;
+    communityLabel?: string;
     icon: React.ComponentType<{ className?: string }>;
     badge?: string;
     roles: NavRole[];
@@ -56,7 +57,7 @@ const NAV_GROUPS: Array<{
       { href: "/iperc", label: "Matriz IPERC", icon: ShieldAlert, badge: "RM 050", roles: ALL_ROLES },
       { href: "/inspecciones", label: "Inspecciones", icon: ClipboardCheck, roles: INTERNAL_ROLES },
       { href: "/capa", label: "Acciones CAPA", icon: CheckCircle2, roles: INTERNAL_ROLES },
-      { href: "/reportes", label: "Reportes e Incidentes", icon: AlertTriangle, roles: ALL_ROLES },
+      { href: "/reportes", label: "Reportes e Incidentes", communityLabel: "Reportar Peligro", icon: AlertTriangle, roles: ALL_ROLES },
     ],
   },
   {
@@ -169,7 +170,11 @@ export function AppShell({
                             active ? "text-[#F0C85B]" : "text-slate-300"
                           }`}
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate">
+                          {user?.role === "COMUNIDAD" && item.communityLabel
+                            ? item.communityLabel
+                            : item.label}
+                        </span>
                       </span>
                       {item.badge && (
                         <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded bg-white/15 text-amber-200 shrink-0">
@@ -248,7 +253,9 @@ export function AppShell({
                           }`}
                         >
                           <Icon className="h-4 w-4 shrink-0" />
-                          {item.label}
+                          {user?.role === "COMUNIDAD" && item.communityLabel
+                            ? item.communityLabel
+                            : item.label}
                         </Link>
                       );
                     })}

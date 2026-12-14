@@ -2,7 +2,6 @@
 
 import React, { Suspense, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import Link from "next/link";
 import {
   Plus,
   Download,
@@ -526,14 +525,16 @@ function IpercMatrixContent() {
       subtitle={`Evaluación por Puesto · Equivalencia 5×5 (Umbral Crítico R ≥ ${ISO45001_CRITICAL_THRESHOLD_5X5}) · Formato ${SG_SST_FORMAT_CODE}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleExportExcel}
-            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"
-          >
-            <Download className="h-4 w-4" />
-            Excel Oficial
-          </button>
+          {user && user.role !== "COMUNIDAD" && (
+            <button
+              type="button"
+              onClick={handleExportExcel}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-semibold hover:bg-slate-50"
+            >
+              <Download className="h-4 w-4" />
+              Excel Oficial
+            </button>
+          )}
           <button
             type="button"
             onClick={() => window.print()}
@@ -542,7 +543,7 @@ function IpercMatrixContent() {
             <Printer className="h-4 w-4" />
             PDF
           </button>
-          {user?.canCreateIperc ? (
+          {user?.canCreateIperc && (
             <button
               type="button"
               onClick={openNewModal}
@@ -551,13 +552,6 @@ function IpercMatrixContent() {
               <Plus className="h-4 w-4" />
               Nuevo Peligro IPERC
             </button>
-          ) : (
-            <Link
-              href="/login"
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863]"
-            >
-              Iniciar sesión para editar
-            </Link>
           )}
         </div>
       }

@@ -9,6 +9,9 @@ import {
   Wrench,
   ClipboardCheck,
   AlertCircle,
+  CheckCircle2,
+  EyeOff,
+  ShieldCheck,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
 import { AccessibleModal } from "@/components/AccessibleModal";
@@ -61,7 +64,8 @@ const SEVERITY_BADGE: Record<string, string> = {
 };
 
 export default function ReportesPage() {
-  const { user } = useAuth();
+  const { user, loading: authLoading } = useAuth();
+  const isCommunity = user?.role === "COMUNIDAD";
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
   const [environments, setEnvironments] = useState<FlatEnvironmentOption[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
@@ -79,6 +83,7 @@ export default function ReportesPage() {
   const [submitting, setSubmitting] = useState(false);
   const [creatingCapaId, setCreatingCapaId] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
+  const [lastSubmittedCode, setLastSubmittedCode] = useState<string | null>(null);
 
   const [form, setForm] = useState({
     environmentId: "",
@@ -87,9 +92,11 @@ export default function ReportesPage() {
     title: "",
     description: "",
     immediateAction: "",
+    isAnonymous: true,
   });
 
   async function load() {
+    if (isCommunity) return;
     try {
       const r = await fetch("/api/incidentes");
       if (!r.ok) throw new Error("Error");
@@ -101,12 +108,17 @@ export default function ReportesPage() {
   }
 
   useEffect(() => {
+    if (authLoading) return;
     let active = true;
+    const isInternal = Boolean(user && user.role !== "COMUNIDAD");
+
     Promise.all([
-      fetch("/api/incidentes").then((r) => {
-        if (r.status === 401 || r.status === 403) return { restricted: true };
-        return r.ok ? r.json() : Promise.reject();
-      }),
+      isInternal
+        ? fetch("/api/incidentes").then((r) => {
+            if (r.status === 401 || r.status === 403) return { restricted: true };
+            return r.ok ? r.json() : Promise.reject();
+          })
+        : Promise.resolve({ incidents: [] }),
       fetch("/api/estructura").then((r) => (r.ok ? r.json() : Promise.reject())),
     ])
       .then(([incRes, structRes]) => {
@@ -126,14 +138,14 @@ export default function ReportesPage() {
       })
       .catch(() => {
         if (active) {
-          setToast({ type: "err", text: "No se pudieron cargar los reportes." });
+          setToast({ type: "err", text: "No se pudieron cargar los ambientes." });
           setInitialLoading(false);
         }
       });
     return () => {
       active = false;
     };
-  }, []);
+  }, [authLoading, user]);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -144,7 +156,8 @@ export default function ReportesPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...form,
-          reporterName: user?.name ?? "Usuario Web UNAJ",
+          isAnonymous: isCommunity ? form.isAnonymous : false,
+          reporterName: user?.name ?? "Comunidad Universitaria",
           reporterRole:
             user?.role === "COMUNIDAD"
               ? "ESTUDIANTE"
@@ -161,9 +174,12 @@ export default function ReportesPage() {
         return;
       }
       setShowNewModal(false);
+      setLastSubmittedCode(data.incident.code);
       setForm((p) => ({ ...p, title: "", description: "", immediateAction: "" }));
-      setToast({ type: "ok", text: `Reporte ${data.incident.code} registrado.` });
-      await load();
+      setToast({ type: "ok", text: `Reporte ${data.incident.code} enviado al CSST.` });
+      if (!isCommunity) {
+        await load();
+      }
     } catch {
       setToast({ type: "err", text: "Error de red al enviar reporte." });
     } finally {
@@ -250,8 +266,16 @@ export default function ReportesPage() {
 
   return (
     <AppShell
-      title="Reportes de Peligros e Incidentes"
-      subtitle="Investigación de Causa Raíz (ISO 45001:10.2 / R.M. 050-2013-TR) y reportes QR con foto"
+      title={
+        isCommunity
+          ? "Reportar Peligro o Condición Insegura"
+          : "Reportes de Peligros e Incidentes"
+      }
+      subtitle={
+        isCommunity
+          ? "Canal preventivo directo al CSST (Ley N.° 29783 Art. 19.d · opción anónima disponible)"
+          : "Investigación de Causa Raíz (ISO 45001:10.2 / R.M. 050-2013-TR) y reportes QR con foto"
+      }
       actions={
         <div className="flex items-center gap-2">
           <Link
@@ -261,49 +285,209 @@ export default function ReportesPage() {
             <QrCode className="h-4 w-4" />
             Vista QR Móvil
           </Link>
-          <button
-            type="button"
-            onClick={() => setShowNewModal(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863]"
-          >
-            <Plus className="h-4 w-4" />
-            Nuevo Reporte
-          </button>
+          {!isCommunity && (
+            <button
+              type="button"
+              onClick={() => setShowNewModal(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863]"
+            >
+              <Plus className="h-4 w-4" />
+              Nuevo Reporte
+            </button>
+          )}
         </div>
       }
     >
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
 
-      {/* Filtro por estado */}
-      <div className="mb-4 flex flex-wrap gap-2">
-        {[
-          { k: "", label: "Todos" },
-          { k: "REPORTADO", label: "Reportado" },
-          { k: "EN_EVALUACION", label: "En investigación" },
-          { k: "EN_ACCION", label: "En acción (CAPA)" },
-          { k: "CERRADO", label: "Cerrado" },
-        ].map((f) => (
-          <button
-            key={f.k}
-            type="button"
-            onClick={() => setStatusFilter(f.k)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
-              statusFilter === f.k
-                ? "bg-[#0B2545] text-white border-[#0B2545]"
-                : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
-            }`}
-          >
-            {f.label}
-          </button>
-        ))}
-      </div>
+      {/* Vista dedicada para COMUNIDAD: formulario directo sin pantalla de bloqueo */}
+      {isCommunity ? (
+        <div className="max-w-2xl mx-auto space-y-4">
+          {lastSubmittedCode && (
+            <div
+              role="status"
+              className="p-4 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-950 flex items-start gap-3"
+            >
+              <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-bold">
+                  Alerta registrada correctamente ({lastSubmittedCode})
+                </p>
+                <p className="text-xs text-emerald-900 mt-0.5">
+                  El CSST y la Jefatura del ambiente recibieron tu reporte para evaluación y acción preventiva.
+                </p>
+              </div>
+            </div>
+          )}
 
-      {restricted ? (
-        <RestrictedAccessCard
-          title="Bandeja interna de investigación de incidentes"
-          description="El listado de reportes e investigaciones internas solo es visible para el CSST, Jefes de Laboratorio y Calidad. Como miembro de la comunidad UNAJ puedes enviar un nuevo reporte (incluso anónimo) usando el botón 'Nuevo Reporte' arriba o desde el QR del laboratorio."
-        />
-      ) : initialLoading ? (
+          <form
+            onSubmit={handleSubmit}
+            className="bg-white rounded-2xl border border-slate-200 p-6 shadow-2xs space-y-4 text-sm"
+          >
+            <div className="flex items-center gap-2.5 pb-3 border-b border-slate-200">
+              <div className="p-2 rounded-lg bg-[#0B2545]/10 text-[#0B2545]">
+                <ShieldCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  Enviar Alerta Preventiva de Seguridad
+                </h2>
+                <p className="text-xs text-slate-600">
+                  Tu reporte activa una evaluación inmediata en el laboratorio o ambiente seleccionado.
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="com-env" className="block text-xs font-bold text-slate-800 mb-1">
+                Ambiente / Laboratorio UNAJ
+              </label>
+              <select
+                id="com-env"
+                required
+                value={form.environmentId}
+                onChange={(e) => setForm({ ...form, environmentId: e.target.value })}
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white"
+              >
+                {environments.map((env) => (
+                  <option key={env.id} value={env.id}>
+                    {env.code} — {env.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label htmlFor="com-type" className="block text-xs font-bold text-slate-800 mb-1">
+                  Tipo de Evento
+                </label>
+                <select
+                  id="com-type"
+                  value={form.type}
+                  onChange={(e) => setForm({ ...form, type: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white"
+                >
+                  {Object.entries(INCIDENT_TYPE_LABELS).map(([k, v]) => (
+                    <option key={k} value={k}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label htmlFor="com-sev" className="block text-xs font-bold text-slate-800 mb-1">
+                  Urgencia
+                </label>
+                <select
+                  id="com-sev"
+                  value={form.severity}
+                  onChange={(e) => setForm({ ...form, severity: e.target.value })}
+                  className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm bg-white"
+                >
+                  <option value="BAJA">Baja</option>
+                  <option value="MEDIA">Media</option>
+                  <option value="ALTA">Alta</option>
+                  <option value="CRITICA">Crítica (Inmediata)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label htmlFor="com-title" className="block text-xs font-bold text-slate-800 mb-1">
+                ¿Qué observaste?
+              </label>
+              <input
+                id="com-title"
+                required
+                value={form.title}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+                placeholder="Ej. Cable expuesto en mesa 2 o fuga de agua en lavaojos"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="com-desc" className="block text-xs font-bold text-slate-800 mb-1">
+                Descripción detallada
+              </label>
+              <textarea
+                id="com-desc"
+                required
+                rows={3}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+                placeholder="Indica el equipo, ubicación exacta y riesgo observado..."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="com-act" className="block text-xs font-bold text-slate-800 mb-1">
+                Acción inmediata tomada (opcional)
+              </label>
+              <input
+                id="com-act"
+                value={form.immediateAction}
+                onChange={(e) => setForm({ ...form, immediateAction: e.target.value })}
+                placeholder="Ej. Se avisó al responsable y se señalizó la zona"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2.5 text-sm"
+              />
+            </div>
+
+            <label className="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer">
+              <span className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                <EyeOff className="h-4 w-4 text-[#0B2545]" />
+                Enviar de forma anónima (identidad protegida)
+              </span>
+              <input
+                type="checkbox"
+                checked={form.isAnonymous}
+                onChange={(e) => setForm({ ...form, isAnonymous: e.target.checked })}
+                className="h-4 w-4 rounded accent-[#0B2545]"
+              />
+            </label>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="px-5 py-2.5 rounded-xl bg-[#0B2545] text-white text-xs font-bold hover:bg-[#133863] disabled:opacity-50"
+              >
+                {submitting ? "Enviando alerta..." : "Enviar Reporte al CSST"}
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : (
+        <>
+          {/* Filtro por estado (solo personal interno) */}
+          <div className="mb-4 flex flex-wrap gap-2">
+            {[
+              { k: "", label: "Todos" },
+              { k: "REPORTADO", label: "Reportado" },
+              { k: "EN_EVALUACION", label: "En investigación" },
+              { k: "EN_ACCION", label: "En acción (CAPA)" },
+              { k: "CERRADO", label: "Cerrado" },
+            ].map((f) => (
+              <button
+                key={f.k}
+                type="button"
+                onClick={() => setStatusFilter(f.k)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${
+                  statusFilter === f.k
+                    ? "bg-[#0B2545] text-white border-[#0B2545]"
+                    : "bg-white text-slate-700 border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+                {f.label}
+              </button>
+            ))}
+          </div>
+
+          {restricted ? (
+            <RestrictedAccessCard title="Bandeja interna de investigación de incidentes" />
+          ) : initialLoading ? (
         <div className="h-40 rounded-xl bg-white border border-slate-200 animate-pulse" />
       ) : visible.length === 0 ? (
         <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-600">
@@ -426,6 +610,8 @@ export default function ReportesPage() {
             );
           })}
         </div>
+      )}
+        </>
       )}
 
       {/* Modal Nuevo Reporte */}

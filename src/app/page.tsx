@@ -159,14 +159,16 @@ export default function DashboardPage() {
       title="Panel Ejecutivo SIG — UNAJ"
       subtitle="Riesgos efectivos reales (R.M. 050-2013-TR), acciones CAPA verificadas y trazabilidad Ley N° 29783"
       actions={
-        <button
-          type="button"
-          onClick={handleExportExcel}
-          className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863] transition-colors"
-        >
-          <Download className="h-4 w-4" />
-          Exportar IPERC + {SG_SST_FORMAT_CODE} (.xlsx)
-        </button>
+        user && user.role !== "COMUNIDAD" ? (
+          <button
+            type="button"
+            onClick={handleExportExcel}
+            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863] transition-colors"
+          >
+            <Download className="h-4 w-4" />
+            Exportar IPERC + {SG_SST_FORMAT_CODE} (.xlsx)
+          </button>
+        ) : undefined
       }
     >
       <ToastBanner toast={toast} onClose={() => setToast(null)} />
@@ -209,7 +211,9 @@ export default function DashboardPage() {
                 <p className="text-xs sm:text-sm text-slate-200/90">
                   {user && user.role !== "COMUNIDAD"
                     ? `Sesión activa: ${user.name} (${user.roleLabel}). Gestión habilitada según segregación ISO 45001.`
-                    : "Portal público de transparencia SST (Ley N.° 29783). Inicia sesión para gestión interna de borradores, CAPAs, inspecciones y actas CSST."}
+                    : user
+                    ? `Sesión activa: ${user.name}. Consulta matrices IPERC aprobadas (D.S. 005-2012-TR Art. 32.c), protocolos vigentes y canal de reporte preventivo.`
+                    : "Portal de transparencia SST (Ley N.° 29783)."}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -441,33 +445,43 @@ export default function DashboardPage() {
                 </p>
               </div>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div
+              className={`grid grid-cols-1 sm:grid-cols-2 ${
+                user && user.role !== "COMUNIDAD" ? "lg:grid-cols-4" : "lg:grid-cols-2"
+              } gap-4`}
+            >
               {[
                 {
                   label: "Aprobación CSST (IPERC)",
                   desc: "Matrices revisadas y aprobadas formalmente",
                   pct: data.governanceIndicators.ipercApprovalPct,
                   color: "bg-[#0B2545]",
+                  internalOnly: false,
                 },
                 {
                   label: "Riesgos Críticos con Control",
                   desc: "Peligros IM/IN con CAPA asignada o verificada",
                   pct: data.governanceIndicators.criticalControlledPct,
                   color: "bg-indigo-700",
+                  internalOnly: false,
                 },
                 {
                   label: "Incidentes Investigados",
                   desc: "Reportes con causa inmediata y básica documentada",
                   pct: data.governanceIndicators.incidentInvestigatedPct,
                   color: "bg-amber-600",
+                  internalOnly: true,
                 },
                 {
                   label: "Cierre Verificado de CAPA",
                   desc: "Acciones cerradas con eficacia comprobada en campo",
                   pct: data.governanceIndicators.capaVerifiedPct,
                   color: "bg-emerald-700",
+                  internalOnly: true,
                 },
-              ].map((item) => (
+              ]
+                .filter((item) => !item.internalOnly || (user && user.role !== "COMUNIDAD"))
+                .map((item) => (
                 <div
                   key={item.label}
                   className="rounded-lg border border-slate-200 bg-slate-50 p-3.5"
