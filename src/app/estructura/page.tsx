@@ -166,7 +166,7 @@ export default function EstructuraPage() {
                       </div>
                       {fac.dean && (
                         <span className="text-xs text-slate-700">
-                          Autoridad: {fac.dean}
+                          Órgano directivo: {fac.dean}
                         </span>
                       )}
                     </div>
@@ -182,7 +182,7 @@ export default function EstructuraPage() {
                               {school.name}
                             </p>
                             <p className="text-xs text-slate-600">
-                              {school.code} · Dir.: {school.director}
+                              {school.code} · {school.director}
                             </p>
                           </div>
 
@@ -207,7 +207,7 @@ export default function EstructuraPage() {
                                         </span>
                                       </div>
                                       <p className="text-xs text-slate-600 mt-0.5">
-                                        {env.code} · {env.building} · Resp.:{" "}
+                                        {env.code} · {env.building} · Cargo resp.:{" "}
                                         {env.responsible}
                                       </p>
                                     </div>

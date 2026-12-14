@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   calculateRiskReductionPct,
@@ -23,6 +25,19 @@ import {
   verifySessionToken,
 } from "../auth";
 import { checkRateLimit } from "../rate-limit";
+import { flattenEnvironments } from "../structure-mappers";
+import { UNAJ_HAZARD_CATALOG } from "../hazard-catalog";
+import {
+  CONTROL_HIERARCHY_SPECS,
+  ISO45001_CRITICAL_THRESHOLD_5X5,
+  OFFICIAL_CONSEQUENCES_CATALOG,
+  projectToMatrix5x5,
+} from "../../domain/iso45001-methodology";
+import {
+  CSST_GOVERNANCE_DEFAULTS,
+  hasExplicitPersonalName,
+  INSTITUTIONAL_ACCOUNTS,
+} from "../../domain/institutional-identities";
 
 describe("Motor Determinista IPERC — R.M. 050-2013-TR (Método 2)", () => {
   it("calcula correctamente P = A+B+C+D y NR = P * S en los 5 niveles", () => {
@@ -142,7 +157,7 @@ describe("Máquina de Estados CAPA (Instalación != Eficacia)", () => {
     expect(
       validateCapaTransition("EN_VERIFICACION", "CERRADA", {
         effectivenessNote: "Verificado en campo durante práctica sin obstrucciones.",
-        verifiedBy: "Ing. Roberto Quispe",
+        verifiedBy: "Presidencia del CSST",
       }).ok
     ).toBe(true);
   });
@@ -235,5 +250,78 @@ describe("Seguridad Auth (HMAC + scrypt) y Rate Limiting", () => {
     expect(checkRateLimit(key, 2, 60_000).allowed).toBe(true);
     expect(checkRateLimit(key, 2, 60_000).allowed).toBe(true);
     expect(checkRateLimit(key, 2, 60_000).allowed).toBe(false);
+  });
+});
+
+describe("Cumplimiento ISO 45001 (Matriz 5x5 Umbral Crítico R >= 15) y Neutralidad Institucional", () => {
+  it("proyecta evaluaciones al modelo cuantitativo 5x5 con Umbral Crítico R >= 15", () => {
+    const low = evaluateIperc({ idxA: 1, idxB: 1, idxC: 1, idxD: 1, severity: 1 });
+    expect(low.matrix5x5.score5x5).toBe(1);
+    expect(low.matrix5x5.probabilityLetter).toBe("E");
+    expect(low.matrix5x5.requiresImmediateAction).toBe(false);
+
+    const moderate = projectToMatrix5x5({ probability: 8, severity: 2 });
+    expect(moderate.score5x5).toBe(12);
+    expect(moderate.classification).toBe("MEDIO");
+    expect(moderate.requiresImmediateAction).toBe(false);
+
+    const critical = evaluateIperc({ idxA: 3, idxB: 2, idxC: 2, idxD: 2, severity: 3 });
+    expect(critical.matrix5x5.score5x5).toBeGreaterThanOrEqual(
+      ISO45001_CRITICAL_THRESHOLD_5X5
+    );
+    expect(critical.matrix5x5.classification).toBe("ALTO");
+    expect(critical.matrix5x5.requiresImmediateAction).toBe(true);
+  });
+
+  it("mantiene jerarquía de 5 controles ISO 45001:8.1.2 y catálogo de consecuencias", () => {
+    expect(CONTROL_HIERARCHY_SPECS).toHaveLength(5);
+    expect(CONTROL_HIERARCHY_SPECS[0].canReduceSeverity).toBe(true);
+    expect(CONTROL_HIERARCHY_SPECS[1].canReduceSeverity).toBe(true);
+    expect(CONTROL_HIERARCHY_SPECS[2].canReduceSeverity).toBe(false);
+    expect(OFFICIAL_CONSEQUENCES_CATALOG.length).toBeGreaterThanOrEqual(25);
+    expect(UNAJ_HAZARD_CATALOG.length).toBeGreaterThanOrEqual(25);
+  });
+
+  it("aplana jerarquías Campus -> Facultad -> Escuela -> Ambiente sin duplicación (DRY)", () => {
+    const flat = flattenEnvironments([
+      {
+        name: "Sede Central",
+        faculties: [
+          {
+            code: "FCI",
+            schools: [
+              {
+                name: "EP-ISS",
+                environments: [{ id: "e1", code: "LAB-01", name: "Lab Software" }],
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    expect(flat).toEqual([
+      {
+        id: "e1",
+        code: "LAB-01",
+        name: "Lab Software",
+        schoolName: "EP-ISS",
+        facultyCode: "FCI",
+        campusName: "Sede Central",
+      },
+    ]);
+  });
+
+  it("garantiza cero nombres propios explícitos en cuentas SSOT y prisma/seed.ts", () => {
+    for (const acc of INSTITUTIONAL_ACCOUNTS) {
+      expect(hasExplicitPersonalName(acc.displayName)).toBe(false);
+      expect(hasExplicitPersonalName(acc.email)).toBe(false);
+      expect(hasExplicitPersonalName(acc.roleLabel)).toBe(false);
+    }
+    expect(hasExplicitPersonalName(CSST_GOVERNANCE_DEFAULTS.presidentRole)).toBe(false);
+    expect(hasExplicitPersonalName(CSST_GOVERNANCE_DEFAULTS.secretaryRole)).toBe(false);
+
+    const seedPath = path.resolve(process.cwd(), "prisma/seed.ts");
+    const seedSource = fs.readFileSync(seedPath, "utf8");
+    expect(hasExplicitPersonalName(seedSource)).toBe(false);
   });
 });

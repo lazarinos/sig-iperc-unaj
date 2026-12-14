@@ -2,8 +2,14 @@ import { NextRequest, NextResponse } from "next/server";
 import ExcelJS from "exceljs";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/auth";
-import { getEffectiveRisk } from "@/lib/iperc-engine";
+import { getEffectiveRisk, type IndexValue } from "@/lib/iperc-engine";
 import { sanitizeExcelCell } from "@/lib/labels";
+import {
+  ISO45001_CRITICAL_THRESHOLD_5X5,
+  projectToMatrix5x5,
+  SG_SST_FORMAT_CODE,
+} from "@/domain/iso45001-methodology";
+import { CSST_GOVERNANCE_DEFAULTS } from "@/domain/institutional-identities";
 
 const LEVEL_FILL: Record<string, string> = {
   INTOLERABLE: "FFFECDD3",
@@ -51,6 +57,9 @@ export async function GET(request: NextRequest) {
               include: { faculty: { include: { campus: true } } },
             },
           },
+        },
+        capas: {
+          select: { code: true, title: true, status: true, responsible: true },
         },
       },
       orderBy: [{ riskScore: "desc" }, { code: "asc" }],
@@ -223,6 +232,131 @@ export async function GET(request: NextRequest) {
 
     ws.columns.forEach((col, i) => {
       col.width = i >= 18 && i <= 24 ? 10 : i >= 27 && i <= 30 ? 8 : 24;
+    });
+
+    // Hoja 2: Formato Institucional Línea Base SG-SST-DI-003 (ISO 45001 / Matriz 5x5 P x S)
+    const wsBase = wb.addWorksheet(`Linea Base ${SG_SST_FORMAT_CODE}`, {
+      pageSetup: { orientation: "landscape", fitToPage: true, fitToWidth: 1 },
+    });
+
+    wsBase.mergeCells("A1:T1");
+    wsBase.getCell("A1").value =
+      `IDENTIFICACIÓN DE PELIGROS, EVALUACIÓN DE RIESGOS Y MEDIDAS DE CONTROL — LÍNEA BASE (CÓDIGO: ${SG_SST_FORMAT_CODE} · VERSIÓN: 00 · ISO 45001:2018)`;
+    wsBase.getCell("A1").font = { bold: true, size: 12, color: { argb: "FFFFFFFF" } };
+    wsBase.getCell("A1").fill = {
+      type: "pattern",
+      pattern: "solid",
+      fgColor: { argb: "FF0B2545" },
+    };
+    wsBase.getCell("A1").alignment = { horizontal: "center", vertical: "middle" };
+    wsBase.getRow(1).height = 26;
+
+    wsBase.mergeCells("A2:J2");
+    wsBase.getCell("A2").value =
+      `EQUIPO EVALUADOR (CARGOS): ${CSST_GOVERNANCE_DEFAULTS.evaluationTeam.join(" · ")}`;
+    wsBase.mergeCells("K2:T2");
+    wsBase.getCell("K2").value =
+      `JERARQUÍA DE CONTROLES (1→5): 1. Eliminación | 2. Sustitución | 3. Ingeniería | 4. Señalización/Admin. | 5. EPP · UMBRAL CRÍTICO: R ≥ ${ISO45001_CRITICAL_THRESHOLD_5X5}`;
+    wsBase.getRow(2).font = { size: 9, bold: true };
+    wsBase.getRow(2).height = 20;
+
+    const baseHeaders = [
+      "Área / Ambiente",
+      "Puesto de Trabajo",
+      "Actividad",
+      "Tarea",
+      "Peligros",
+      "Riesgos",
+      "Consecuencias",
+      "Nivel Prob. P (1-5)",
+      "Nivel Sev. S (1-5)",
+      "Clasificación Riesgo (P×S)",
+      "1. Eliminación",
+      "2. Sustitución",
+      "3. Controles de Ingeniería",
+      "4. Señalización y Control Admin.",
+      "5. EPP Adecuado",
+      "Reeval. P'",
+      "Reeval. S'",
+      "Reeval. P'×S'",
+      "Acción de Mejora",
+      "Cargo Responsable",
+    ];
+
+    const baseHeaderRow = wsBase.addRow(baseHeaders);
+    baseHeaderRow.font = { bold: true, size: 9, color: { argb: "FFFFFFFF" } };
+    baseHeaderRow.eachCell((cell) => {
+      cell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: "FF1E3A5F" },
+      };
+      cell.alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+    });
+    baseHeaderRow.height = 26;
+
+    const CLASS_5X5_FILL: Record<string, string> = {
+      ALTO: "FFFECDD3",
+      MEDIO: "FFFEF3C7",
+      BAJO: "FFD1FAE5",
+    };
+
+    records.forEach((r) => {
+      const init5 = projectToMatrix5x5({
+        probability: r.probability,
+        severity: r.severity as IndexValue,
+      });
+      const res5 = projectToMatrix5x5({
+        probability: r.resProbability,
+        severity: r.resSeverity as IndexValue,
+      });
+      const improvementText =
+        r.capas.length > 0
+          ? r.capas.map((c) => `${c.code}: ${c.title} (${c.status})`).join(" | ")
+          : "Monitoreo mensual e inspección periódica ISO 45001";
+      const responsibleCargo =
+        r.capas[0]?.responsible ?? r.environment.responsible ?? r.assessedBy;
+
+      const bRow = wsBase.addRow([
+        sanitizeExcelCell(`${r.environment.code} — ${r.environment.name}`),
+        sanitizeExcelCell(r.jobPosition),
+        sanitizeExcelCell(r.activity),
+        sanitizeExcelCell(r.task),
+        sanitizeExcelCell(r.hazardName),
+        sanitizeExcelCell(r.riskEvent),
+        sanitizeExcelCell(r.consequence),
+        `${init5.probability5} (${init5.probabilityLetter})`,
+        init5.severity5,
+        `${init5.score5x5} · ${init5.classification}${init5.requiresImmediateAction ? " (ACCIÓN INMEDIATA)" : ""}`,
+        sanitizeExcelCell(r.ctrlElimination || "—"),
+        sanitizeExcelCell(r.ctrlSubstitution || "—"),
+        sanitizeExcelCell(r.ctrlEngineering || "—"),
+        sanitizeExcelCell(r.ctrlAdmin || "—"),
+        sanitizeExcelCell(r.ctrlEpp || "—"),
+        `${res5.probability5} (${res5.probabilityLetter})`,
+        res5.severity5,
+        r.residualActive
+          ? `${res5.score5x5} · ${res5.classification} (VERIFICADO)`
+          : `${init5.score5x5} VIGENTE (Proy. ${res5.score5x5})`,
+        sanitizeExcelCell(improvementText),
+        sanitizeExcelCell(responsibleCargo),
+      ]);
+
+      bRow.font = { size: 9 };
+      bRow.alignment = { vertical: "top", wrapText: true };
+
+      const initCell = bRow.getCell(10);
+      initCell.font = { bold: true, size: 9 };
+      initCell.fill = {
+        type: "pattern",
+        pattern: "solid",
+        fgColor: { argb: CLASS_5X5_FILL[init5.classification] ?? "FFFFFFFF" },
+      };
+    });
+
+    wsBase.columns.forEach((col, i) => {
+      col.width =
+        i === 7 || i === 8 || i === 15 || i === 16 ? 12 : i === 9 || i === 17 ? 20 : 24;
     });
 
     const buffer = await wb.xlsx.writeBuffer();

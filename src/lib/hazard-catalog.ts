@@ -102,6 +102,14 @@ export const UNAJ_HAZARD_CATALOG: HazardCatalogItem[] = [
     defaultConsequence: "Asfixia, intoxicación aguda, muerte",
     suggestedControls: ["Monitor multigás calibrado y ventilación forzada", "PETAR de Espacio Confinado y vigía permanente", "Arnés de rescate con trípode"],
   },
+  {
+    code: "S-11",
+    name: "Escaleras, gradas, pendientes o desniveles en pabellones y accesos",
+    category: "SEGURIDAD",
+    defaultRiskEvent: "Caída al mismo nivel o caída a distinto nivel en gradas/pendientes",
+    defaultConsequence: "Contusiones, esguinces, fracturas",
+    suggestedControls: ["Pasamanos continuos, barandas y cintas antideslizantes", "Señalización preventiva en áreas inclinadas", "Calzado antideslizante certificado ISO 20345"],
+  },
 
   // B. FÍSICOS
   {
@@ -216,20 +224,28 @@ export const UNAJ_HAZARD_CATALOG: HazardCatalogItem[] = [
   },
   {
     code: "P-01",
-    name: "Sobrecarga laboral, atención al público o alta presión académica/administrativa",
+    name: "Trabajo rutinario, monotonía, jornadas sin descanso o sobrecarga académica/administrativa",
     category: "PSICOSOCIAL",
-    defaultRiskEvent: "Exposición a factores de riesgo psicosocial",
-    defaultConsequence: "Estrés laboral crónico, burnout, ansiedad",
-    suggestedControls: ["Distribución equitativa de carga y pausas", "Programa de bienestar psicológico universitario"],
+    defaultRiskEvent: "Fatiga física/mental y estrés ocupacional por monotonía o extensión horaria",
+    defaultConsequence: "Estrés laboral, fatiga / cansancio crónico, síndrome de desgaste",
+    suggestedControls: ["Automatización de trámites repetitivos", "Rotación frecuente de personal y pausas programadas", "Programa institucional de bienestar psicológico"],
+  },
+  {
+    code: "P-02",
+    name: "Falla de comunicación, falta de coordinación, tensión interpersonal o acoso psicológico (Mobbing)",
+    category: "PSICOSOCIAL",
+    defaultRiskEvent: "Comportamiento de riesgo, personal sin información operativa o tensión mental",
+    defaultConsequence: "Estrés laboral, fatiga mental, incremento de errores operativos",
+    suggestedControls: ["Canales digitales trazables de coordinación operativa", "Protocolos de comunicación SST, inducción continua y comité de convivencia", "N/A"],
   },
 
   // F. EMERGENCIAS / NATURALES
   {
     code: "M-01",
-    name: "Sismos, granizadas intensas o tormentas eléctricas en el Altiplano",
+    name: "Movimientos telúricos (sismos), lluvias torrenciales / inundaciones o tormentas eléctricas",
     category: "EMERGENCIA",
-    defaultRiskEvent: "Colapso no estructural, impacto de rayo o evacuación desordenada",
-    defaultConsequence: "Traumatismos múltiples, electrocución por descarga atmosférica",
-    suggestedControls: ["Pararrayos certificados y señalización de zonas seguras", "Simulacros multipeligro y brigadas universitarias", "Botiquín y mochila de emergencia por pabellón"],
+    defaultRiskEvent: "Aplastamiento, colapso no estructural, inundación o descarga atmosférica",
+    defaultConsequence: "Traumatismos múltiples, aplastamiento, electrocución",
+    suggestedControls: ["Pararrayos certificados, drenaje pluvial y anclaje sísmico", "Simulacros multipeligro y brigadas institucionales", "Botiquín y equipamiento de emergencia certificado"],
   },
 ];

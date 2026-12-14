@@ -2,7 +2,17 @@ import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { isInternalStaffRole, requireSession } from "@/lib/auth";
 import { isCapaOverdue, type CapaStatus } from "@/lib/capa-state-machine";
-import { classifyRiskScore, getEffectiveRisk } from "@/lib/iperc-engine";
+import {
+  calculateRiskReductionPct,
+  classifyRiskScore,
+  getEffectiveRisk,
+  type IndexValue,
+} from "@/lib/iperc-engine";
+import {
+  ISO45001_CRITICAL_THRESHOLD_5X5,
+  ISO45001_INCIDENT_REDUCTION_TARGET_PCT,
+  projectToMatrix5x5,
+} from "@/domain/iso45001-methodology";
 
 export async function GET() {
   try {
@@ -35,10 +45,13 @@ export async function GET() {
           severity: true,
           riskScore: true,
           riskLevel: true,
+          resProbability: true,
+          resSeverity: true,
           resRiskScore: true,
           resRiskLevel: true,
           residualActive: true,
           status: true,
+          updatedAt: true,
           environment: {
             select: {
               school: {
@@ -321,6 +334,62 @@ export async function GET() {
       (legalCompliantCount / Math.max(1, legalReqs.length)) * 100
     );
 
+    // Métricas cuantitativas ISO 45001 / Formato SG-SST-DI-003 (Umbral Crítico R >= 15, Meta >= 30%, Revisión semestral)
+    const threshold5x5InitialCount = ipercs.filter(
+      (r) =>
+        projectToMatrix5x5({
+          probability: r.probability,
+          severity: r.severity as IndexValue,
+        }).requiresImmediateAction
+    ).length;
+
+    const threshold5x5EffectiveCount = ipercs.filter((r) => {
+      const p = r.residualActive ? r.resProbability : r.probability;
+      const s = (r.residualActive ? r.resSeverity : r.severity) as IndexValue;
+      return projectToMatrix5x5({ probability: p, severity: s })
+        .requiresImmediateAction;
+    }).length;
+
+    const avgEffectiveReductionPct =
+      ipercs.length > 0
+        ? Math.round(
+            ipercs.reduce((acc, r) => {
+              const eff = getEffectiveRisk(r);
+              return acc + calculateRiskReductionPct(r.riskScore, eff.score);
+            }, 0) / ipercs.length
+          )
+        : 0;
+
+    const avgProjectedReductionPct =
+      ipercs.length > 0
+        ? Math.round(
+            ipercs.reduce(
+              (acc, r) =>
+                acc + calculateRiskReductionPct(r.riskScore, r.resRiskScore),
+              0
+            ) / ipercs.length
+          )
+        : 0;
+
+    const sixMonthsAgo = new Date();
+    sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6);
+    const semiannualCurrentCount = ipercs.filter(
+      (r) => r.updatedAt >= sixMonthsAgo
+    ).length;
+    const semiannualCoveragePct = Math.round(
+      (semiannualCurrentCount / Math.max(1, totalIperc)) * 100
+    );
+
+    const iso45001Compliance = {
+      criticalThreshold5x5: ISO45001_CRITICAL_THRESHOLD_5X5,
+      targetReductionPct: ISO45001_INCIDENT_REDUCTION_TARGET_PCT,
+      threshold5x5InitialCount,
+      threshold5x5EffectiveCount,
+      avgEffectiveReductionPct,
+      avgProjectedReductionPct,
+      semiannualCoveragePct,
+    };
+
     return NextResponse.json({
       kpis: {
         totalIperc,
@@ -357,6 +426,7 @@ export async function GET() {
           },
       recentAudits,
       urgentCapas: capas.filter((c) => c.status !== "CERRADA").slice(0, 5),
+      iso45001Compliance,
     });
   } catch (error) {
     console.error("Dashboard API error:", error);

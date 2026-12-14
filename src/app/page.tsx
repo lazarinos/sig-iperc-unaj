@@ -19,6 +19,11 @@ import { useAuth } from "@/components/RoleContext";
 import { RISK_LEVEL_META, type RiskLevel } from "@/lib/iperc-engine";
 import { CAPA_STATUS_META, type CapaStatus } from "@/lib/capa-state-machine";
 import { AUDIT_ACTION_LABELS } from "@/lib/labels";
+import { downloadOfficialIpercExcel } from "@/lib/client/download-iperc-excel";
+import {
+  ISO45001_VALIDATION_PILLARS,
+  SG_SST_FORMAT_CODE,
+} from "@/domain/iso45001-methodology";
 
 interface DashboardData {
   kpis: {
@@ -100,6 +105,15 @@ interface DashboardData {
     dueDate: string;
     status: CapaStatus;
   }>;
+  iso45001Compliance?: {
+    criticalThreshold5x5: number;
+    targetReductionPct: number;
+    threshold5x5InitialCount: number;
+    threshold5x5EffectiveCount: number;
+    avgEffectiveReductionPct: number;
+    avgProjectedReductionPct: number;
+    semiannualCoveragePct: number;
+  };
 }
 
 export default function DashboardPage() {
@@ -114,26 +128,13 @@ export default function DashboardPage() {
     if (!user || user.role === "COMUNIDAD") {
       setToast({
         type: "err",
-        text: "Inicie sesión como CSST, Jefe de Laboratorio o Calidad para exportar la matriz oficial.",
+        text: "Inicie sesión con un cargo interno (CSST, Jefatura de Laboratorio o Calidad) para exportar la matriz oficial.",
       });
       return;
     }
-    try {
-      const res = await fetch("/api/iperc/export");
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        setToast({ type: "err", text: d.error ?? "No se pudo exportar el Excel." });
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "Matriz_IPERC_UNAJ_RM050_Oficial.xlsx";
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setToast({ type: "err", text: "Error de conexión al exportar Excel." });
+    const res = await downloadOfficialIpercExcel();
+    if (!res.ok) {
+      setToast({ type: "err", text: res.error });
     }
   }
 
@@ -164,7 +165,7 @@ export default function DashboardPage() {
           className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-[#0B2545] text-white text-xs font-semibold hover:bg-[#133863] transition-colors"
         >
           <Download className="h-4 w-4" />
-          Exportar IPERC Oficial (.xlsx)
+          Exportar IPERC + {SG_SST_FORMAT_CODE} (.xlsx)
         </button>
       }
     >
@@ -490,6 +491,58 @@ export default function DashboardPage() {
               ))}
             </div>
           </div>
+
+          {/* Validación, Umbral Crítico 5x5 (R >= 15) y Seguimiento ISO 45001 */}
+          {data.iso45001Compliance && (
+            <div className="bg-white rounded-xl border border-slate-200 p-5 shadow-2xs space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="text-sm font-bold text-slate-900">
+                      Validación y Seguimiento Continuo ISO 45001 · Línea Base {SG_SST_FORMAT_CODE}
+                    </h2>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-800 border border-rose-200">
+                      Umbral Crítico 5×5: R ≥ {data.iso45001Compliance.criticalThreshold5x5} ({data.iso45001Compliance.threshold5x5EffectiveCount} vigentes de {data.iso45001Compliance.threshold5x5InitialCount})
+                    </span>
+                    <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
+                      Mitigación proyectada: -{data.iso45001Compliance.avgProjectedReductionPct}% (Meta preventiva ≥ {data.iso45001Compliance.targetReductionPct}%)
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    Alineación metodológica entre R.M. N.° 050-2013-TR (Método 2) y evaluación cuantitativa 5×5 (R = Probabilidad × Severidad)
+                  </p>
+                </div>
+                <span className="text-xs font-semibold text-slate-700 bg-slate-100 px-3 py-1 rounded-lg border border-slate-200">
+                  Vigencia semestral: {data.iso45001Compliance.semiannualCoveragePct}% al día
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+                {ISO45001_VALIDATION_PILLARS.map((pillar) => (
+                  <div
+                    key={pillar.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-1.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0B2545]">
+                        <Activity className="h-3.5 w-3.5 text-[#8A6510]" />
+                        {pillar.step}. {pillar.cadence}
+                      </span>
+                      <span className="text-[11px] font-mono font-semibold text-slate-600">
+                        {pillar.normRef}
+                      </span>
+                    </div>
+                    <p className="text-xs font-bold text-slate-900">
+                      {pillar.title}
+                    </p>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {pillar.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
           {/* Heatmap + Faculty Comparison */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">

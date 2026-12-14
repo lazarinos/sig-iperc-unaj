@@ -20,6 +20,10 @@ import {
   INCIDENT_TYPE_LABELS,
   REPORTER_ROLE_LABELS,
 } from "@/lib/labels";
+import {
+  flattenEnvironments,
+  type FlatEnvironmentOption,
+} from "@/lib/structure-mappers";
 
 interface IncidentItem {
   id: string;
@@ -49,12 +53,6 @@ interface IncidentItem {
   capas: Array<{ id: string; code: string; status: string }>;
 }
 
-interface EnvOption {
-  id: string;
-  code: string;
-  name: string;
-}
-
 const SEVERITY_BADGE: Record<string, string> = {
   CRITICA: "bg-rose-50 text-rose-900 border-rose-300",
   ALTA: "bg-orange-50 text-orange-900 border-orange-300",
@@ -65,7 +63,7 @@ const SEVERITY_BADGE: Record<string, string> = {
 export default function ReportesPage() {
   const { user } = useAuth();
   const [incidents, setIncidents] = useState<IncidentItem[]>([]);
-  const [environments, setEnvironments] = useState<EnvOption[]>([]);
+  const [environments, setEnvironments] = useState<FlatEnvironmentOption[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [restricted, setRestricted] = useState(false);
   const [statusFilter, setStatusFilter] = useState("");
@@ -113,16 +111,7 @@ export default function ReportesPage() {
     ])
       .then(([incRes, structRes]) => {
         if (!active) return;
-        const envs: EnvOption[] = [];
-        for (const c of structRes.campuses ?? []) {
-          for (const f of c.faculties ?? []) {
-            for (const s of f.schools ?? []) {
-              for (const e of s.environments ?? []) {
-                envs.push({ id: e.id, code: e.code, name: e.name });
-              }
-            }
-          }
-        }
+        const envs = flattenEnvironments(structRes.campuses);
         setEnvironments(envs);
         if (envs.length > 0) {
           setForm((p) => (p.environmentId ? p : { ...p, environmentId: envs[0].id }));

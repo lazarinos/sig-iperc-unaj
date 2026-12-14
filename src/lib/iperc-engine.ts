@@ -6,6 +6,11 @@
  *    residual cuando los controles/CAPAs han sido verificados en campo).
  */
 
+import {
+  projectToMatrix5x5,
+  type Matrix5x5Projection,
+} from "../domain/iso45001-methodology";
+
 export type IndexValue = 1 | 2 | 3;
 
 export type RiskLevel =
@@ -34,6 +39,7 @@ export interface IpercEvaluation {
   riskLevel: RiskLevel;
   isSignificant: boolean; // MODERADO, IMPORTANTE o INTOLERABLE requieren controles/CAPA
   actionGuidance: string;
+  matrix5x5: Matrix5x5Projection; // Equivalencia cuantitativa 5x5 ISO 45001 (Umbral Crítico R >= 15)
 }
 
 function assertIndex(value: number, name: string): IndexValue {
@@ -132,6 +138,7 @@ export function evaluateIperc(input: IpercIndices): IpercEvaluation {
   const riskScore = probability * severity;
   const riskLevel = classifyRiskScore(riskScore);
   const isSignificant = riskScore >= 9;
+  const matrix5x5 = projectToMatrix5x5({ probability, severity });
 
   return {
     idxA,
@@ -144,6 +151,7 @@ export function evaluateIperc(input: IpercIndices): IpercEvaluation {
     riskLevel,
     isSignificant,
     actionGuidance: RISK_LEVEL_META[riskLevel].guidance,
+    matrix5x5,
   };
 }
 

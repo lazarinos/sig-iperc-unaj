@@ -132,7 +132,7 @@ export async function POST(request: NextRequest) {
 
     if (!d.isAnonymous && effectiveName.length < 2) {
       return NextResponse.json(
-        { error: "Ingrese su nombre o active la opción de Reporte Anónimo." },
+        { error: "Ingrese su cargo o unidad académica, o active la opción de Reporte Anónimo." },
         { status: 400 }
       );
     }

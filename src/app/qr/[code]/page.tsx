@@ -460,7 +460,7 @@ function QrReportContent() {
                           htmlFor="qr-name"
                           className="block text-sm font-semibold text-slate-800 mb-1"
                         >
-                          Tu nombre
+                          Cargo o Unidad Académica
                         </label>
                         <input
                           id="qr-name"
@@ -469,7 +469,7 @@ function QrReportContent() {
                           onChange={(e) =>
                             setForm({ ...form, reporterName: e.target.value })
                           }
-                          placeholder="Nombre y apellido"
+                          placeholder="Ej. Docente de turno / Delegación de aula"
                           className="w-full rounded-xl border border-slate-300 bg-white px-3 py-3 text-base"
                         />
                       </div>

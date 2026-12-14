@@ -1,6 +1,7 @@
 /**
  * Etiquetas legibles en español (sin enums crudos en UI) y sanitización Excel.
  */
+import { CONTROL_HIERARCHY_SPECS } from "../domain/iso45001-methodology";
 
 export const CONDITION_LABELS: Record<string, string> = {
   RUTINARIA: "Rutinaria",
@@ -40,13 +41,9 @@ export const IPERC_STATUS_LABELS: Record<
   },
 };
 
-export const HIERARCHY_LABELS: Record<string, string> = {
-  ELIMINACION: "1. Eliminación",
-  SUSTITUCION: "2. Sustitución",
-  INGENIERIA: "3. Control de ingeniería",
-  ADMINISTRATIVO: "4. Control administrativo",
-  EPP: "5. Equipo de protección (EPP)",
-};
+export const HIERARCHY_LABELS: Record<string, string> = Object.fromEntries(
+  CONTROL_HIERARCHY_SPECS.map((spec) => [spec.key, spec.title])
+);
 
 export const INCIDENT_TYPE_LABELS: Record<string, string> = {
   CONDICION_SUBESTANDAR: "Condición insegura",
@@ -110,12 +107,16 @@ export const DOC_STATUS_LABELS: Record<
 
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
   LOGIN: "Inicio de sesión",
+  LOGOUT: "Cierre de sesión",
+  LOGIN_FAILED: "Intento fallido",
   CREATE_IPERC: "Creó IPERC",
   UPDATE_IPERC: "Editó IPERC",
+  SUBMIT_IPERC: "Envió IPERC a revisión",
   CLONE_IPERC: "Clonó IPERC",
   APPROVE_IPERC: "Aprobó IPERC",
   OBSERVE_IPERC: "Observó IPERC",
   ARCHIVE_IPERC: "Archivó IPERC",
+  EXPORT_IPERC: "Exportó Excel Oficial",
   CREATE_CAPA: "Creó CAPA",
   TRANSITION_CAPA: "Avanzó CAPA",
   VERIFY_CAPA: "Verificó y cerró CAPA",
@@ -129,6 +130,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   CREATE_TRAINING: "Registró capacitación",
   COMPLETE_TRAINING: "Ejecutó capacitación",
   UPDATE_LEGAL: "Evaluó requisito legal",
+  CREATE_LEGAL: "Registró requisito legal",
   CREATE_CSST_ACTA: "Emitió acta CSST",
   APPROVE_CSST_ACTA: "Aprobó acta CSST",
   RECORD_STATS: "Registró estadística SST",

@@ -16,43 +16,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/RoleContext";
 import { AccessibleModal } from "@/components/AccessibleModal";
+import { INSTITUTIONAL_ACCOUNTS } from "@/domain/institutional-identities";
 
 const ENABLE_DEMO_SWITCHER =
   process.env.NEXT_PUBLIC_ENABLE_DEMO_LOGIN === "true" ||
   process.env.NODE_ENV !== "production";
-
-const DEMO_ACCOUNTS = [
-  {
-    email: "csst@unaj.edu.pe",
-    name: "Ing. Roberto Quispe",
-    role: "CSST / Aprobador SST",
-    desc: "Acceso total: aprueba IPERC, cierra CAPA, actas CSST y auditoría.",
-  },
-  {
-    email: "chuanca@unaj.edu.pe",
-    name: "Blga. Carmen Rosa Huanca",
-    role: "Jefa de Laboratorio (FCI)",
-    desc: "Elabora/edita sus IPERC, registra inspecciones y sube evidencia CAPA.",
-  },
-  {
-    email: "wmamani@unaj.edu.pe",
-    name: "Ing. Wilber Mamani",
-    role: "Jefe de Taller Textil (FPI)",
-    desc: "Gestiona matrices de FPI y levanta observaciones del CSST.",
-  },
-  {
-    email: "calidad@unaj.edu.pe",
-    name: "Dra. Elena Paredes",
-    role: "Rectorado / Calidad SUNEDU",
-    desc: "Supervisión ejecutiva, aprobaciones, legal, CSST y bitácora.",
-  },
-  {
-    email: "lmamani@unaj.edu.pe",
-    name: "Est. Luz Clarita Mamani",
-    role: "Estudiante / Comunidad",
-    desc: "Consulta matrices aprobadas, protocolos vigentes y reporta peligros.",
-  },
-];
 
 function LoginContent() {
   const router = useRouter();
@@ -282,12 +250,12 @@ function LoginContent() {
         <AccessibleModal
           open={demoModalOpen}
           onClose={() => setDemoModalOpen(false)}
-          title="Cuentas de evaluación por rol (Demo UNAJ)"
-          subtitle="Selecciona un perfil para autocompletar el correo en entorno de demostración."
+          title="Perfiles Institucionales por Cargo (Entorno Demo)"
+          subtitle="Cuentas asociadas a cargos y unidades orgánicas (sin datos nominales personales)."
           maxWidth="max-w-lg"
         >
           <div className="space-y-2.5">
-            {DEMO_ACCOUNTS.map((acc) => (
+            {INSTITUTIONAL_ACCOUNTS.map((acc) => (
               <button
                 key={acc.email}
                 type="button"
@@ -304,13 +272,15 @@ function LoginContent() {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-slate-900">
-                    {acc.role}
+                    {acc.displayName} · {acc.roleLabel}
                   </span>
                   <span className="text-xs font-mono text-slate-600 truncate">
                     {acc.email}
                   </span>
                 </div>
-                <p className="text-xs text-slate-600 mt-1">{acc.desc}</p>
+                <p className="text-xs text-slate-600 mt-1">
+                  {acc.demoDescription}
+                </p>
               </button>
             ))}
           </div>

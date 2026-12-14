@@ -90,7 +90,7 @@ export function validateCapaTransition(
     if (!verifier) {
       return {
         ok: false,
-        error: "Debe indicar el nombre del verificador autorizado (CSST / Especialista SST).",
+        error: "Debe indicar el cargo o unidad verificadora autorizada (CSST / Especialista SST).",
       };
     }
   }

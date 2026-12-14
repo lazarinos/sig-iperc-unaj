@@ -29,6 +29,7 @@ import {
   RISK_LEVEL_META,
   RM050_RUBRIC,
   validateResidualCoherence,
+  type IndexValue,
   type RiskLevel,
 } from "@/lib/iperc-engine";
 import { UNAJ_HAZARD_CATALOG } from "@/lib/hazard-catalog";
@@ -37,6 +38,19 @@ import {
   CONDITION_LABELS,
   IPERC_STATUS_LABELS,
 } from "@/lib/labels";
+import { downloadOfficialIpercExcel } from "@/lib/client/download-iperc-excel";
+import {
+  flattenEnvironments,
+  type FlatEnvironmentOption,
+} from "@/lib/structure-mappers";
+import {
+  CONTROL_HIERARCHY_SPECS,
+  ISO45001_CRITICAL_THRESHOLD_5X5,
+  OFFICIAL_CONSEQUENCES_CATALOG,
+  projectToMatrix5x5,
+  SG_SST_FORMAT_CODE,
+  SST_CAUSAL_CHAIN,
+} from "@/domain/iso45001-methodology";
 
 interface IpercItem {
   id: string;
@@ -93,14 +107,6 @@ interface IpercItem {
   capas: Array<{ id: string; code: string; status: string; title: string }>;
 }
 
-interface EnvOption {
-  id: string;
-  code: string;
-  name: string;
-  schoolName: string;
-  facultyCode: string;
-}
-
 const DEFAULT_FORM = {
   environmentId: "",
   period: "2026-II",
@@ -139,7 +145,7 @@ function IpercMatrixContent() {
   const { user } = useAuth();
 
   const [records, setRecords] = useState<IpercItem[]>([]);
-  const [environments, setEnvironments] = useState<EnvOption[]>([]);
+  const [environments, setEnvironments] = useState<FlatEnvironmentOption[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
 
   const [search, setSearch] = useState("");
@@ -199,8 +205,19 @@ function IpercMatrixContent() {
         residual: liveResidual,
         ctrlElimination: form.ctrlElimination,
         ctrlSubstitution: form.ctrlSubstitution,
+        ctrlEngineering: form.ctrlEngineering,
+        ctrlAdmin: form.ctrlAdmin,
+        ctrlEpp: form.ctrlEpp,
       }),
-    [liveInitial, liveResidual, form.ctrlElimination, form.ctrlSubstitution]
+    [
+      liveInitial,
+      liveResidual,
+      form.ctrlElimination,
+      form.ctrlSubstitution,
+      form.ctrlEngineering,
+      form.ctrlAdmin,
+      form.ctrlEpp,
+    ]
   );
 
   async function loadData() {
@@ -239,22 +256,7 @@ function IpercMatrixContent() {
         if (!active) return;
         setRecords(ipercRes.records ?? []);
         if (structRes) {
-          const envList: EnvOption[] = [];
-          for (const c of structRes.campuses ?? []) {
-            for (const f of c.faculties ?? []) {
-              for (const s of f.schools ?? []) {
-                for (const e of s.environments ?? []) {
-                  envList.push({
-                    id: e.id,
-                    code: e.code,
-                    name: e.name,
-                    schoolName: s.name,
-                    facultyCode: f.code,
-                  });
-                }
-              }
-            }
-          }
+          const envList = flattenEnvironments(structRes.campuses);
           setEnvironments(envList);
           if (envList.length > 0) {
             setForm((prev) =>
@@ -508,33 +510,20 @@ function IpercMatrixContent() {
     if (!user || user.role === "COMUNIDAD") {
       setFeedback({
         type: "err",
-        text: "Inicie sesión como CSST, Jefe de Laboratorio o Calidad para exportar la matriz oficial.",
+        text: "Inicie sesión con un cargo interno (CSST, Jefatura de Laboratorio o Calidad) para exportar la matriz oficial.",
       });
       return;
     }
-    try {
-      const res = await fetch(exportUrl);
-      if (!res.ok) {
-        const d = await res.json().catch(() => ({}));
-        setFeedback({ type: "err", text: d.error ?? "No se pudo exportar Excel." });
-        return;
-      }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "Matriz_IPERC_UNAJ_RM050_Oficial.xlsx";
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setFeedback({ type: "err", text: "Error de conexión al exportar Excel." });
+    const res = await downloadOfficialIpercExcel({ exportUrl });
+    if (!res.ok) {
+      setFeedback({ type: "err", text: res.error });
     }
   }
 
   return (
     <AppShell
-      title="Matriz IPERC — R.M. 050-2013-TR (Método 2)"
-      subtitle="Evaluación por Puesto de Trabajo y Ambiente · Riesgo Inicial vs. Residual Efectivo"
+      title="Matriz IPERC — R.M. 050-2013-TR & Línea Base ISO 45001"
+      subtitle={`Evaluación por Puesto · Equivalencia 5×5 (Umbral Crítico R ≥ ${ISO45001_CRITICAL_THRESHOLD_5X5}) · Formato ${SG_SST_FORMAT_CODE}`}
       actions={
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -771,6 +760,24 @@ function IpercMatrixContent() {
                         <div className="text-xs text-slate-600 mt-1 font-mono">
                           P={rec.probability} · S={rec.severity}
                         </div>
+                        {(() => {
+                          const m5 = projectToMatrix5x5({
+                            probability: rec.probability,
+                            severity: rec.severity as IndexValue,
+                          });
+                          return (
+                            <div
+                              className={`text-[11px] mt-0.5 font-semibold ${
+                                m5.requiresImmediateAction
+                                  ? "text-rose-700"
+                                  : "text-slate-500"
+                              }`}
+                            >
+                              5×5: R={m5.score5x5}
+                              {m5.requiresImmediateAction ? " (R≥15)" : ""}
+                            </div>
+                          );
+                        })()}
                       </td>
 
                       <td className="py-3.5 px-3 text-center whitespace-nowrap">
@@ -919,20 +926,77 @@ function IpercMatrixContent() {
               </p>
             </div>
 
+            <div className="space-y-2 text-xs bg-white p-4 rounded-xl border border-slate-200">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-bold text-slate-900">
+                  Cadena Causal y Equivalencia Cuantitativa ISO 45001 ({SG_SST_FORMAT_CODE})
+                </p>
+                {(() => {
+                  const init5 = projectToMatrix5x5({
+                    probability: detailRecord.probability,
+                    severity: detailRecord.severity as IndexValue,
+                  });
+                  const res5 = projectToMatrix5x5({
+                    probability: detailRecord.resProbability,
+                    severity: detailRecord.resSeverity as IndexValue,
+                  });
+                  return (
+                    <span
+                      className={`font-bold px-2.5 py-0.5 rounded-full border ${
+                        init5.requiresImmediateAction
+                          ? "bg-rose-50 text-rose-800 border-rose-300"
+                          : "bg-slate-100 text-slate-700 border-slate-300"
+                      }`}
+                    >
+                      Matriz 5×5: Inicial R={init5.score5x5} ({init5.probabilityLetter}×{init5.severity5}) → Reeval. R&apos;={res5.score5x5}
+                      {init5.requiresImmediateAction ? " · Umbral Crítico R ≥ 15" : ""}
+                    </span>
+                  );
+                })()}
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-600 pt-1">
+                {SST_CAUSAL_CHAIN.map((step, idx) => (
+                  <React.Fragment key={step.step}>
+                    <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-800 font-semibold">
+                      {step.label}
+                    </span>
+                    {idx < SST_CAUSAL_CHAIN.length - 1 && <span>→</span>}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+
             <div className="space-y-1.5 text-xs bg-white p-4 rounded-xl border border-slate-200">
-              <p className="font-bold text-slate-900">Jerarquía de Controles Propuesta (ISO 45001:8.1.2)</p>
-              <p><strong>1. Eliminación:</strong> {detailRecord.ctrlElimination || "N/A"}</p>
-              <p><strong>2. Sustitución:</strong> {detailRecord.ctrlSubstitution || "N/A"}</p>
-              <p><strong>3. Ingeniería:</strong> {detailRecord.ctrlEngineering || "N/A"}</p>
-              <p><strong>4. Administrativos / PETS:</strong> {detailRecord.ctrlAdmin || "N/A"}</p>
-              <p><strong>5. EPP:</strong> {detailRecord.ctrlEpp || "N/A"}</p>
+              <p className="font-bold text-slate-900">
+                Jerarquía de Controles — Orden de Efectividad Preventiva (ISO 45001:8.1.2)
+              </p>
+              <p>
+                <strong>{CONTROL_HIERARCHY_SPECS[0].title} (~{CONTROL_HIERARCHY_SPECS[0].effectivenessRefPct}% efec.):</strong>{" "}
+                {detailRecord.ctrlElimination || "N/A"}
+              </p>
+              <p>
+                <strong>{CONTROL_HIERARCHY_SPECS[1].title} (~{CONTROL_HIERARCHY_SPECS[1].effectivenessRefPct}% efec.):</strong>{" "}
+                {detailRecord.ctrlSubstitution || "N/A"}
+              </p>
+              <p>
+                <strong>{CONTROL_HIERARCHY_SPECS[2].title} (~{CONTROL_HIERARCHY_SPECS[2].effectivenessRefPct}% red. exposición):</strong>{" "}
+                {detailRecord.ctrlEngineering || "N/A"}
+              </p>
+              <p>
+                <strong>{CONTROL_HIERARCHY_SPECS[3].title}:</strong>{" "}
+                {detailRecord.ctrlAdmin || "N/A"}
+              </p>
+              <p>
+                <strong>{CONTROL_HIERARCHY_SPECS[4].title}:</strong>{" "}
+                {detailRecord.ctrlEpp || "N/A"}
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-200">
               <div className="text-xs text-slate-600">
-                Evaluado por <strong>{detailRecord.assessedBy}</strong>
+                Cargo evaluador: <strong>{detailRecord.assessedBy}</strong>
                 {detailRecord.approvedBy && (
-                  <> · Aprobado por <strong>{detailRecord.approvedBy}</strong></>
+                  <> · Visado CSST: <strong>{detailRecord.approvedBy}</strong></>
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1106,11 +1170,17 @@ function IpercMatrixContent() {
                 </label>
                 <input
                   id="ip-cons"
+                  list="official-consequences-catalog"
                   required
                   value={form.consequence}
                   onChange={(e) => setForm({ ...form, consequence: e.target.value })}
                   className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
                 />
+                <datalist id="official-consequences-catalog">
+                  {OFFICIAL_CONSEQUENCES_CATALOG.map((item) => (
+                    <option key={item} value={item} />
+                  ))}
+                </datalist>
               </div>
             </div>
           </div>
@@ -1177,12 +1247,17 @@ function IpercMatrixContent() {
           {/* Evaluación Inicial y Residual */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="p-4 rounded-xl border border-slate-200 space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold text-slate-900">Evaluación Inicial</span>
                 <span className={`text-xs font-bold px-2 py-0.5 rounded border ${RISK_LEVEL_META[liveInitial.riskLevel].badgeClass}`}>
-                  NR {liveInitial.riskScore} · {RISK_LEVEL_META[liveInitial.riskLevel].label}
+                  NR {liveInitial.riskScore} · 5×5 R={liveInitial.matrix5x5.score5x5}
                 </span>
               </div>
+              {liveInitial.matrix5x5.requiresImmediateAction && (
+                <p className="text-[11px] font-semibold text-rose-700">
+                  Umbral Crítico ISO 45001 (R ≥ 15): Requiere actuación prioritaria.
+                </p>
+              )}
               {(
                 [
                   ["idxA", "A · Personas", RM050_RUBRIC.idxA],
@@ -1209,10 +1284,10 @@ function IpercMatrixContent() {
             </div>
 
             <div className="p-4 rounded-xl border border-emerald-300 bg-emerald-50/40 space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">Residual Proyectado</span>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold text-slate-900">Reevaluación Residual</span>
                 <span className={`text-xs font-bold px-2 py-0.5 rounded border ${RISK_LEVEL_META[liveResidual.riskLevel].badgeClass}`}>
-                  NR {liveResidual.riskScore} · {RISK_LEVEL_META[liveResidual.riskLevel].label}
+                  NR {liveResidual.riskScore} · 5×5 R&apos;={liveResidual.matrix5x5.score5x5}
                 </span>
               </div>
               {(

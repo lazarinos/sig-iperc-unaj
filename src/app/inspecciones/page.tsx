@@ -19,6 +19,10 @@ import {
   INSPECTION_TEMPLATES,
   type ChecklistItem,
 } from "@/lib/safety-stats";
+import {
+  flattenEnvironments,
+  type FlatEnvironmentOption,
+} from "@/lib/structure-mappers";
 
 interface InspectionRecord {
   id: string;
@@ -37,12 +41,6 @@ interface InspectionRecord {
     name: string;
     school: { name: string; faculty: { code: string } };
   };
-}
-
-interface EnvOption {
-  id: string;
-  code: string;
-  name: string;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -64,7 +62,7 @@ function safeParseChecklist(json: string): ChecklistItem[] {
 export default function InspeccionesPage() {
   const { user } = useAuth();
   const [inspections, setInspections] = useState<InspectionRecord[]>([]);
-  const [environments, setEnvironments] = useState<EnvOption[]>([]);
+  const [environments, setEnvironments] = useState<FlatEnvironmentOption[]>([]);
   const [initialLoading, setInitialLoading] = useState(true);
   const [restricted, setRestricted] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -100,17 +98,7 @@ export default function InspeccionesPage() {
         structRes.json(),
       ]);
       setInspections(inspData.inspections ?? []);
-      const envs: EnvOption[] = [];
-      for (const c of structData.campuses ?? []) {
-        for (const f of c.faculties ?? []) {
-          for (const s of f.schools ?? []) {
-            for (const e of s.environments ?? []) {
-              envs.push({ id: e.id, code: e.code, name: e.name });
-            }
-          }
-        }
-      }
-      setEnvironments(envs);
+      setEnvironments(flattenEnvironments(structData.campuses));
     } catch {
       setToast({ type: "err", text: "Error al actualizar inspecciones." });
     } finally {
@@ -135,16 +123,7 @@ export default function InspeccionesPage() {
           return;
         }
         setInspections(inspData.inspections ?? []);
-        const envs: EnvOption[] = [];
-        for (const c of structData.campuses ?? []) {
-          for (const f of c.faculties ?? []) {
-            for (const s of f.schools ?? []) {
-              for (const e of s.environments ?? []) {
-                envs.push({ id: e.id, code: e.code, name: e.name });
-              }
-            }
-          }
-        }
+        const envs = flattenEnvironments(structData.campuses);
         setEnvironments(envs);
         if (envs.length > 0) setEnvId((prev) => prev || envs[0].id);
         setInitialLoading(false);

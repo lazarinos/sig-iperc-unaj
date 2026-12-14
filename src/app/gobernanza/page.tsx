@@ -16,6 +16,8 @@ import { ToastBanner, type ToastMessage } from "@/components/ToastBanner";
 import { RestrictedAccessCard } from "@/components/RestrictedAccessCard";
 import { useAuth } from "@/components/RoleContext";
 import { computeSafetyIndices } from "@/lib/safety-stats";
+import { CSST_GOVERNANCE_DEFAULTS } from "@/domain/institutional-identities";
+import { ISO45001_INCIDENT_REDUCTION_TARGET_PCT } from "@/domain/iso45001-methodology";
 
 type TabId = "capacitaciones" | "estadisticas" | "legal" | "csst";
 
@@ -146,14 +148,24 @@ export default function GobernanzaPage() {
   });
 
   const [csstModal, setCsstModal] = useState(false);
-  const [csstForm, setCsstForm] = useState({
+  const [csstForm, setCsstForm] = useState<{
+    sessionNumber: number;
+    sessionType: string;
+    meetingDate: string;
+    quorumCount: number;
+    totalMembers: number;
+    presidentName: string;
+    secretaryName: string;
+    agenda: string;
+    agreements: string;
+  }>({
     sessionNumber: 12,
     sessionType: "ORDINARIA",
     meetingDate: "2026-12-18",
     quorumCount: 7,
     totalMembers: 8,
-    presidentName: "Ing. Roberto Quispe",
-    secretaryName: "Blga. Carmen Rosa Huanca",
+    presidentName: CSST_GOVERNANCE_DEFAULTS.presidentRole,
+    secretaryName: CSST_GOVERNANCE_DEFAULTS.secretaryRole,
     agenda: "",
     agreements: "",
   });
@@ -571,10 +583,10 @@ export default function GobernanzaPage() {
                 <div className="bg-white rounded-xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-3">
                   <div>
                     <p className="text-sm font-bold text-slate-900">
-                      Registro Mensual de Estadísticas SST — R.M. N° 050-2013-TR
+                      Registro Mensual de Estadísticas SST y Objetivos Trimestrales — R.M. N° 050-2013-TR / ISO 45001
                     </p>
                     <p className="text-xs text-slate-600">
-                      IF = (Acc. Incap. × 1,000,000) / HHT · IG = (Días Perdidos × 1,000,000) / HHT · IA = (IF × IG) / 1,000
+                      IF = (Acc. Incap. × 1,000,000) / HHT · IG = (Días Perdidos × 1,000,000) / HHT · IA = (IF × IG) / 1,000 · Meta preventiva: ≥ {ISO45001_INCIDENT_REDUCTION_TARGET_PCT}% reducción
                     </p>
                   </div>
                   {user?.canApproveIperc && (
@@ -782,7 +794,7 @@ export default function GobernanzaPage() {
                       </div>
                       <p className="text-xs text-slate-600">
                         Fecha: {new Date(m.meetingDate).toLocaleDateString("es-PE")} · Quórum:{" "}
-                        {m.quorumCount}/{m.totalMembers} · Presidente: {m.presidentName}
+                        {m.quorumCount}/{m.totalMembers} · Presidencia: {m.presidentName}
                       </p>
                       <div className="text-xs bg-slate-50 p-3 rounded-lg border border-slate-200 space-y-1.5 whitespace-pre-line">
                         <p>
@@ -1056,6 +1068,16 @@ export default function GobernanzaPage() {
             <div>
               <label htmlFor="cs-date" className="block text-xs font-bold text-slate-800 mb-1">Fecha</label>
               <input id="cs-date" type="date" value={csstForm.meetingDate} onChange={(e) => setCsstForm({ ...csstForm, meetingDate: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="cs-pres" className="block text-xs font-bold text-slate-800 mb-1">Cargo Presidencia</label>
+              <input id="cs-pres" required value={csstForm.presidentName} onChange={(e) => setCsstForm({ ...csstForm, presidentName: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
+            </div>
+            <div>
+              <label htmlFor="cs-sec" className="block text-xs font-bold text-slate-800 mb-1">Cargo Secretaría</label>
+              <input id="cs-sec" required value={csstForm.secretaryName} onChange={(e) => setCsstForm({ ...csstForm, secretaryName: e.target.value })} className="w-full rounded-lg border border-slate-300 px-3 py-2" />
             </div>
           </div>
           <div>

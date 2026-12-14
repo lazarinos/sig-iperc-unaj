@@ -2,6 +2,10 @@ import { PrismaClient } from "@prisma/client";
 import { evaluateIperc } from "../src/lib/iperc-engine";
 import { hashPassword } from "../src/lib/auth";
 import { computeSafetyIndices } from "../src/lib/safety-stats";
+import {
+  CSST_GOVERNANCE_DEFAULTS,
+  INSTITUTIONAL_ACCOUNTS,
+} from "../src/domain/institutional-identities";
 
 const prisma = new PrismaClient();
 
@@ -24,60 +28,23 @@ async function main() {
   await prisma.sequence.deleteMany();
   await prisma.user.deleteMany();
 
-  console.log("Creando usuarios institucionales UNAJ (Auth real)...");
+  console.log("Creando cuentas institucionales por cargo (SSOT sin nombres personales)...");
   const seedPassword = process.env.SEED_DEFAULT_PASSWORD || "Unaj2026!";
-  const [userCsst, userJefeFci, userJefeFpi, userCalidad] = await Promise.all([
-    prisma.user.create({
-      data: {
-        email: "csst@unaj.edu.pe",
-        name: "Ing. Roberto Quispe",
-        role: "CSST_APROBADOR",
-        roleLabel: "CSST / Especialista SST",
-        department: "Comité de Seguridad y Salud en el Trabajo",
-        passwordHash: hashPassword(seedPassword),
-      },
-    }),
-    prisma.user.create({
-      data: {
-        email: "chuanca@unaj.edu.pe",
-        name: "Blga. Carmen Rosa Huanca",
-        role: "JEFE_LABORATORIO",
-        roleLabel: "Jefa de Laboratorio (FCI)",
-        department: "EP Ing. Ambiental y Forestal",
-        passwordHash: hashPassword(seedPassword),
-      },
-    }),
-    prisma.user.create({
-      data: {
-        email: "wmamani@unaj.edu.pe",
-        name: "Ing. Wilber Mamani",
-        role: "JEFE_LABORATORIO",
-        roleLabel: "Jefe de Taller Textil (FPI)",
-        department: "EP Ing. Textil y de Confecciones",
-        passwordHash: hashPassword(seedPassword),
-      },
-    }),
-    prisma.user.create({
-      data: {
-        email: "calidad@unaj.edu.pe",
-        name: "Dra. Elena Paredes",
-        role: "AUTORIDAD_SIG",
-        roleLabel: "Rectorado / Oficina de Calidad",
-        department: "Oficina de Gestión de la Calidad (SUNEDU)",
-        passwordHash: hashPassword(seedPassword),
-      },
-    }),
-    prisma.user.create({
-      data: {
-        email: "lmamani@unaj.edu.pe",
-        name: "Est. Luz Clarita Mamani",
-        role: "COMUNIDAD",
-        roleLabel: "Estudiante / Comunidad",
-        department: "EP Ing. Ambiental y Forestal",
-        passwordHash: hashPassword(seedPassword),
-      },
-    }),
-  ]);
+  const createdUsers = await Promise.all(
+    INSTITUTIONAL_ACCOUNTS.map((acc) =>
+      prisma.user.create({
+        data: {
+          email: acc.email,
+          name: acc.displayName,
+          role: acc.role,
+          roleLabel: acc.roleLabel,
+          department: acc.department,
+          passwordHash: hashPassword(seedPassword),
+        },
+      })
+    )
+  );
+  const [userCsst, userJefeFci, userJefeFpi, userCalidad] = createdUsers;
 
   console.log("Creando Sedes UNAJ (La Capilla, Ayabacas, Santa Catalina)...");
   const [capilla, ayabacas, santaCatalina] = await Promise.all([
@@ -113,13 +80,13 @@ async function main() {
     }),
   ]);
 
-  console.log("Creando Facultades y Órganos de Soporte (ROF UNAJ)...");
+  console.log("Creando Facultades y Órganos de Soporte (ROF institucional por cargos)...");
   const [fci, fpi, fgee, bienestar, stcOps] = await Promise.all([
     prisma.faculty.create({
       data: {
         code: "FCI",
         name: "Facultad de Ciencias de la Ingeniería",
-        dean: "Dr. Hernán Quispe Mamani",
+        dean: "Decanato FCI",
         campusId: ayabacas.id,
       },
     }),
@@ -127,7 +94,7 @@ async function main() {
       data: {
         code: "FPI",
         name: "Facultad de Ingeniería de Procesos Industriales",
-        dean: "Dra. Marisol Condori Apaza",
+        dean: "Decanato FPI",
         campusId: ayabacas.id,
       },
     }),
@@ -135,7 +102,7 @@ async function main() {
       data: {
         code: "FGEE",
         name: "Facultad de Gestión y Emprendimiento Empresarial",
-        dean: "Dr. Walter Chambi Tito",
+        dean: "Decanato FGEE",
         campusId: capilla.id,
       },
     }),
@@ -143,7 +110,7 @@ async function main() {
       data: {
         code: "DIGA-BU",
         name: "Dirección General de Administración y Bienestar",
-        dean: "Mg. Roxana Paredes Vilca",
+        dean: "Dirección General de Administración (DIGA)",
         campusId: capilla.id,
       },
     }),
@@ -151,7 +118,7 @@ async function main() {
       data: {
         code: "EXT-STC",
         name: "Centros de Producción, Idiomas y Transporte",
-        dean: "Ing. Julio César Nina",
+        dean: "Coordinación de Centros de Producción y Transporte",
         campusId: santaCatalina.id,
       },
     }),
@@ -160,40 +127,40 @@ async function main() {
   console.log("Creando las 10 Escuelas Profesionales + Unidades Transversales...");
   const schools = await Promise.all([
     prisma.school.create({
-      data: { code: "EP-IAF", name: "Ing. Ambiental y Forestal", director: "Dr. Edwin Flores", facultyId: fci.id },
+      data: { code: "EP-IAF", name: "Ing. Ambiental y Forestal", director: "Dirección EP-IAF", facultyId: fci.id },
     }),
     prisma.school.create({
-      data: { code: "EP-IER", name: "Ing. en Energías Renovables", director: "Mg. Carlos Sucasaca", facultyId: fci.id },
+      data: { code: "EP-IER", name: "Ing. en Energías Renovables", director: "Dirección EP-IER", facultyId: fci.id },
     }),
     prisma.school.create({
-      data: { code: "EP-ISS", name: "Ing. de Software y Sistemas", director: "Mg. Percy Calsina", facultyId: fci.id },
+      data: { code: "EP-ISS", name: "Ing. de Software y Sistemas", director: "Dirección EP-ISS", facultyId: fci.id },
     }),
     prisma.school.create({
-      data: { code: "EP-IM", name: "Ing. Mecatrónica", director: "Mg. Jorge Luque", facultyId: fci.id },
+      data: { code: "EP-IM", name: "Ing. Mecatrónica", director: "Dirección EP-IM", facultyId: fci.id },
     }),
     prisma.school.create({
-      data: { code: "EP-IIA", name: "Ing. en Industrias Alimentarias", director: "Dra. Luz Marina Ticona", facultyId: fpi.id },
+      data: { code: "EP-IIA", name: "Ing. en Industrias Alimentarias", director: "Dirección EP-IIA", facultyId: fpi.id },
     }),
     prisma.school.create({
-      data: { code: "EP-ITC", name: "Ing. Textil y de Confecciones", director: "Mg. Gladys Apaza", facultyId: fpi.id },
+      data: { code: "EP-ITC", name: "Ing. Textil y de Confecciones", director: "Dirección EP-ITC", facultyId: fpi.id },
     }),
     prisma.school.create({
-      data: { code: "EP-II", name: "Ing. Industrial", director: "Mg. Rubén Calcina", facultyId: fpi.id },
+      data: { code: "EP-II", name: "Ing. Industrial", director: "Dirección EP-II", facultyId: fpi.id },
     }),
     prisma.school.create({
-      data: { code: "EP-GPDS", name: "Gestión Pública y Desarrollo Social", director: "Dr. Samuel Coila", facultyId: fgee.id },
+      data: { code: "EP-GPDS", name: "Gestión Pública y Desarrollo Social", director: "Dirección EP-GPDS", facultyId: fgee.id },
     }),
     prisma.school.create({
-      data: { code: "EP-AEE", name: "Administración y Emprendimiento Empresarial", director: "Mg. Patricia Morales", facultyId: fgee.id },
+      data: { code: "EP-AEE", name: "Administración y Emprendimiento Empresarial", director: "Dirección EP-AEE", facultyId: fgee.id },
     }),
     prisma.school.create({
-      data: { code: "EP-ECO", name: "Economía", director: "Dr. Víctor Hugo Ramos", facultyId: fgee.id },
+      data: { code: "EP-ECO", name: "Economía", director: "Dirección EP-ECO", facultyId: fgee.id },
     }),
     prisma.school.create({
-      data: { code: "UN-COM", name: "Bienestar Universitario y Comedor", director: "Lic. Nut. Marleni Ccama", facultyId: bienestar.id },
+      data: { code: "UN-COM", name: "Bienestar Universitario y Comedor", director: "Unidad de Bienestar Universitario", facultyId: bienestar.id },
     }),
     prisma.school.create({
-      data: { code: "UN-TRN", name: "Unidad de Transporte e Instituto de Idiomas", director: "Téc. Óscar Aguilar", facultyId: stcOps.id },
+      data: { code: "UN-TRN", name: "Unidad de Transporte e Instituto de Idiomas", director: "Unidad de Transporte Institucional", facultyId: stcOps.id },
     }),
   ]);
 
@@ -220,7 +187,7 @@ async function main() {
         name: "Laboratorio de Química y Biotecnología Ambiental",
         type: "LABORATORIO",
         building: "Pabellón FCI — Piso 2 (Ayabacas)",
-        responsible: "Blga. Carmen Rosa Huanca",
+        responsible: "Jefatura de Laboratorio FCI",
         capacity: 28,
         riskProfile: "Químico / Biológico (alcance RC-SBQR)",
         schoolId: epIaf.id,
@@ -232,7 +199,7 @@ async function main() {
         name: "Módulo Piloto Fotovoltaico, Eólico y Sumaq Wasi",
         type: "TALLER",
         building: "Explanada Experimental — Ayabacas",
-        responsible: "Ing. Marco Antonio Quispe",
+        responsible: "Coordinación Módulo Fotovoltaico (EP-IER)",
         capacity: 24,
         riskProfile: "Eléctrico / Altura / Radiación UV Altiplano",
         schoolId: epIer.id,
@@ -244,7 +211,7 @@ async function main() {
         name: "Taller de Mecatrónica, Robótica y Automatización",
         type: "TALLER",
         building: "Pabellón Ingenierías — Piso 1 (Ayabacas)",
-        responsible: "Ing. Denis Choquehuanca",
+        responsible: "Jefatura Taller de Mecatrónica (EP-IM)",
         capacity: 30,
         riskProfile: "Mecánico / Eléctrico / Soldadura",
         schoolId: epIm.id,
@@ -256,7 +223,7 @@ async function main() {
         name: "Laboratorio de Cómputo Avanzado y Servidores",
         type: "COMPUTO",
         building: "Pabellón Académico B — Piso 3 (La Capilla)",
-        responsible: "Ing. Kevin Condori",
+        responsible: "Administración Lab. Cómputo Avanzado (EP-ISS)",
         capacity: 36,
         riskProfile: "Ergonómico / Eléctrico baja tensión",
         schoolId: epIss.id,
@@ -268,7 +235,7 @@ async function main() {
         name: "Planta Piloto de Procesamiento de Alimentos (Lácteos y Granos)",
         type: "PLANTA_PILOTO",
         building: "Módulo Procesos Industriales — Ayabacas",
-        responsible: "Ing. Sonia Beatriz Ramos",
+        responsible: "Jefatura Planta Piloto de Alimentos (EP-IIA)",
         capacity: 25,
         riskProfile: "Térmico / Vapor / Biológico (BPM)",
         schoolId: epIia.id,
@@ -280,7 +247,7 @@ async function main() {
         name: "Taller de Hilandería, Telares y Teñido de Fibra de Alpaca",
         type: "TALLER",
         building: "Pabellón FPI — Piso 1 (Ayabacas)",
-        responsible: "Ing. Wilber Mamani",
+        responsible: "Jefatura de Taller FPI",
         capacity: 26,
         riskProfile: "Mecánico (Atrapamiento) / Fibras / Ruido / Tintes",
         schoolId: epItc.id,
@@ -292,7 +259,7 @@ async function main() {
         name: "Laboratorio de Procesos, Ergonomía y Manufactura",
         type: "LABORATORIO",
         building: "Pabellón FPI — Piso 2 (Ayabacas)",
-        responsible: "Ing. Paola Gutiérrez",
+        responsible: "Jefatura Lab. Procesos y Ergonomía (EP-II)",
         capacity: 30,
         riskProfile: "Mecánico / Ergonómico / Cargas",
         schoolId: epIi.id,
@@ -304,7 +271,7 @@ async function main() {
         name: "Centro de Documentación y Aulas Gestión Pública",
         type: "AULA",
         building: "Pabellón FGEE — Piso 1 (La Capilla)",
-        responsible: "Lic. Miriam Apaza",
+        responsible: "Coordinación Académica EP-GPDS",
         capacity: 40,
         riskProfile: "Ergonómico / Psicosocial / Evacuación",
         schoolId: epGpds.id,
@@ -316,7 +283,7 @@ async function main() {
         name: "Laboratorio de Simulación Empresarial y Cómputo",
         type: "COMPUTO",
         building: "Pabellón FGEE — Piso 2 (La Capilla)",
-        responsible: "Lic. Raúl Mendoza",
+        responsible: "Coordinación Lab. Simulación Empresarial (EP-AEE)",
         capacity: 35,
         riskProfile: "Ergonómico / Locativo",
         schoolId: epAee.id,
@@ -328,7 +295,7 @@ async function main() {
         name: "Aulas y Oficinas de Escuela de Economía",
         type: "OFICINA",
         building: "Pabellón Central — Piso 2 (La Capilla)",
-        responsible: "Econ. Nelly Vargas",
+        responsible: "Coordinación Académica EP-ECO",
         capacity: 40,
         riskProfile: "Ergonómico / Sismos / Tormentas Altiplano",
         schoolId: epEco.id,
@@ -340,7 +307,7 @@ async function main() {
         name: "Comedor Universitario — Cocina Industrial y Almacén",
         type: "SERVICIO",
         building: "Pabellón Bienestar (La Capilla)",
-        responsible: "Lic. Nut. Marleni Ccama",
+        responsible: "Administración de Comedor Universitario",
         capacity: 18,
         riskProfile: "GLP / Incendio / Térmico / Cortes / BPM",
         schoolId: unCom.id,
@@ -352,7 +319,7 @@ async function main() {
         name: "Unidad de Transporte Institucional y Garaje (Santa Catalina)",
         type: "SERVICIO",
         building: "Sede Santa Catalina — Patio Operativo",
-        responsible: "Téc. Óscar Aguilar",
+        responsible: "Coordinación de Transporte Institucional",
         capacity: 12,
         riskProfile: "Vehicular intersedes / Mecánico / Carga",
         schoolId: unTrn.id,
@@ -492,7 +459,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 2, severity: 2 }, // S=2 justificado por Sustitución (caseta externa) -> 12 MODERADO
       residualActive: false, // CAPA-2026-002 ABIERTA Y VENCIDA -> riesgo real sigue siendo 30 INTOLERABLE!
       status: "APROBADO",
-      assessedBy: "Lic. Nut. Marleni Ccama",
+      assessedBy: "Administración de Comedor Universitario",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -522,7 +489,7 @@ async function main() {
       res: { idxA: 1, idxB: 1, idxC: 1, idxD: 1, severity: 2 }, // Eliminación/Sustitución reduce S a 2 -> 8 TOLERABLE
       residualActive: false, // CAPA-2026-005 abierta
       status: "APROBADO",
-      assessedBy: "Ing. Marco Antonio Quispe",
+      assessedBy: "Coordinación Módulo Fotovoltaico (EP-IER)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -552,7 +519,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 1, severity: 2 }, // S=2 mantenido -> P=5, S=2 => 10 MODERADO
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Ing. Marco Antonio Quispe",
+      assessedBy: "Coordinación Módulo Fotovoltaico (EP-IER)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -582,7 +549,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 1, severity: 2 }, // Sustitución 24V DC -> S=2, P=5 => 10 MODERADO
       residualActive: false, // CAPA-2026-004 en verificación
       status: "APROBADO",
-      assessedBy: "Ing. Denis Choquehuanca",
+      assessedBy: "Jefatura Taller de Mecatrónica (EP-IM)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -612,7 +579,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 2, severity: 2 }, // S=2 mantenido -> 12 MODERADO
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Ing. Sonia Beatriz Ramos",
+      assessedBy: "Jefatura Planta Piloto de Alimentos (EP-IIA)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -642,7 +609,7 @@ async function main() {
       res: { idxA: 3, idxB: 1, idxC: 1, idxD: 2, severity: 1 }, // P=7, S=1 => 7 TOLERABLE
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Ing. Kevin Condori",
+      assessedBy: "Administración Lab. Cómputo Avanzado (EP-ISS)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -672,7 +639,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 1, severity: 1 }, // Sustitución <15kg -> S=1, P=5 => 5 TOLERABLE
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Ing. Paola Gutiérrez",
+      assessedBy: "Jefatura Lab. Procesos y Ergonomía (EP-II)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -702,7 +669,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 1, severity: 1 }, // P=5, S=1 => 5 TOLERABLE
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Lic. Miriam Apaza",
+      assessedBy: "Coordinación Académica EP-GPDS",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -732,7 +699,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 1, severity: 1 }, // P=5, S=1 => 5 TOLERABLE
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Lic. Raúl Mendoza",
+      assessedBy: "Coordinación Lab. Simulación Empresarial (EP-AEE)",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -762,7 +729,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 1, severity: 2 }, // P=5, S=2 => 10 MODERADO
       residualActive: true,
       status: "APROBADO",
-      assessedBy: "Econ. Nelly Vargas",
+      assessedBy: "Coordinación Académica EP-ECO",
       assessedById: null,
       approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
       approvedById: userCsst.id,
@@ -792,7 +759,7 @@ async function main() {
       res: { idxA: 2, idxB: 1, idxC: 1, idxD: 2, severity: 3 }, // S=3 mantenido -> P=6, S=3 => 18 IMPORTANTE (requiere vigilancia continua)
       residualActive: false,
       status: "OBSERVADO",
-      assessedBy: "Téc. Óscar Aguilar",
+      assessedBy: "Coordinación de Transporte Institucional",
       assessedById: null,
       approvedBy: null,
       approvedById: null,
@@ -871,9 +838,9 @@ async function main() {
         immediateAction:
           "Se señalizó como 'En mantenimiento' y se habilitó botella lavaojos portátil temporal.",
         isAnonymous: false,
-        reporterName: "Est. Luz Clarita Mamani",
+        reporterName: "Delegación Estudiantil FCI",
         reporterRole: "ESTUDIANTE",
-        reporterEmail: "lmamani@unaj.edu.pe",
+        reporterEmail: "comunidad@unaj.edu.pe",
         sourceChannel: "QR_LABORATORIO",
         status: "EN_ACCION",
         rootCauseImmediate: "Válvula reguladora parcialmente obstruida por sarro.",
@@ -912,9 +879,9 @@ async function main() {
         immediateAction:
           "Se cerró llave general de la línea 2 y se solicitó inspección técnica a DIGA.",
         isAnonymous: false,
-        reporterName: "Lic. Nut. Marleni Ccama",
+        reporterName: "Personal Operativo de Comedor Universitario",
         reporterRole: "ADMINISTRATIVO",
-        reporterEmail: "mccama@unaj.edu.pe",
+        reporterEmail: "bienestar.sst@unaj.edu.pe",
         sourceChannel: "WEB",
         status: "EN_EVALUACION",
       },
@@ -930,9 +897,9 @@ async function main() {
           "La canaleta plástica del pasillo central se levantó dejando cables de red expuestos con riesgo de tropiezo.",
         immediateAction: "Se colocó cinta amarilla de advertencia.",
         isAnonymous: false,
-        reporterName: "Est. Jhonatan Quispe",
+        reporterName: "Delegación Estudiantil EP-ISS",
         reporterRole: "ESTUDIANTE",
-        reporterEmail: "jquispe@unaj.edu.pe",
+        reporterEmail: "soporte.sst@unaj.edu.pe",
         sourceChannel: "QR_LABORATORIO",
         status: "CERRADO",
         rootCauseImmediate: "Tapa plástica fracturada por tráfico intenso de sillas.",
@@ -955,7 +922,7 @@ async function main() {
         hierarchyLevel: "INGENIERIA",
         sourceType: "IPERC",
         priority: "CRITICA",
-        responsible: "Ing. Wilber Mamani (FPI)",
+        responsible: "Jefatura de Taller FPI",
         dueDate: new Date("2026-12-20T23:59:00Z"),
         status: "EN_PROGRESO",
         progressNote: "Diseño de guarda aprobado por Mantenimiento; piezas metálicas en fabricación.",
@@ -972,7 +939,7 @@ async function main() {
         hierarchyLevel: "INGENIERIA",
         sourceType: "IPERC",
         priority: "CRITICA",
-        responsible: "Ing. Julio César Nina (DIGA)",
+        responsible: "Unidad de Mantenimiento e Infraestructura (DIGA)",
         dueDate: new Date("2026-12-05T23:59:00Z"), // Vencida
         status: "ABIERTA",
         ipercRecordId: createdIpercs[3].id,
@@ -988,7 +955,7 @@ async function main() {
         hierarchyLevel: "INGENIERIA",
         sourceType: "INCIDENTE",
         priority: "ALTA",
-        responsible: "Blga. Carmen Rosa Huanca (FCI)",
+        responsible: "Jefatura de Laboratorio FCI",
         dueDate: new Date("2026-12-18T23:59:00Z"),
         status: "EN_VERIFICACION",
         progressNote: "Se reemplazó válvula y boquillas aireadoras.",
@@ -1008,7 +975,7 @@ async function main() {
         hierarchyLevel: "INGENIERIA",
         sourceType: "IPERC",
         priority: "CRITICA",
-        responsible: "Ing. Denis Choquehuanca (FCI)",
+        responsible: "Jefatura Taller de Mecatrónica (FCI)",
         dueDate: new Date("2026-12-15T23:59:00Z"),
         status: "EN_VERIFICACION",
         progressNote: "Tableros secundarios instalados y probados con telurómetro.",
@@ -1027,7 +994,7 @@ async function main() {
         hierarchyLevel: "INGENIERIA",
         sourceType: "IPERC",
         priority: "ALTA",
-        responsible: "Ing. Marco Antonio Quispe (FCI)",
+        responsible: "Coordinación Módulo Fotovoltaico (FCI)",
         dueDate: new Date("2026-12-28T23:59:00Z"),
         status: "ABIERTA",
         ipercRecordId: createdIpercs[4].id,
@@ -1042,7 +1009,7 @@ async function main() {
         hierarchyLevel: "INGENIERIA",
         sourceType: "INCIDENTE",
         priority: "MEDIA",
-        responsible: "Ing. Kevin Condori (OTI)",
+        responsible: "Oficina de Tecnologías de Información (OTI)",
         dueDate: new Date("2026-11-30T23:59:00Z"),
         status: "CERRADA",
         progressNote: "Canaletas metálicas instaladas con pernos expansivos.",
@@ -1125,6 +1092,23 @@ async function main() {
         reviewDate: new Date("2027-05-01T00:00:00Z"),
         summary:
           "Procedimiento escrito de trabajo seguro con bloqueo LOTO, verificación de guardas y uso obligatorio de respirador N95 frente a fibras.",
+      },
+    }),
+    prisma.sigDocument.create({
+      data: {
+        code: "SG-SST-DI-003",
+        title: "Formato de Identificación de Peligros, Evaluación de Riesgos y Medidas de Control — Línea Base",
+        level: "L5_REGISTRO",
+        version: "V00",
+        area: "Sistema de Gestión de Seguridad y Salud en el Trabajo (SG-SST)",
+        isoClause: "ISO 45001:6.1.2 / 8.1.2 · R.M. 050-2013-TR · D.S. 002-2020-TR",
+        status: "VIGENTE",
+        owner: userCsst.name,
+        approvedBy: `${userCsst.roleLabel} — ${userCsst.name}`,
+        approvedAt: new Date("2026-03-15T10:00:00Z"),
+        reviewDate: new Date("2027-03-15T00:00:00Z"),
+        summary:
+          "Formato oficial institucional de línea base IPERC con evaluación cuantitativa P×S, jerarquía de 5 controles, reevaluación y acción de mejora por cargo responsable.",
       },
     }),
     prisma.sigDocument.create({
@@ -1236,7 +1220,7 @@ async function main() {
         code: "CAP-2026-002",
         title: "Bioseguridad RC-SBQR y Manejo Seguro de Reactivos Químicos",
         topicType: "ENTRENAMIENTO_PETS",
-        instructor: "Blga. Carmen Rosa Huanca (Comité RC-SBQR)",
+        instructor: "Comité Técnico de Bioseguridad (RC-SBQR)",
         facultyScope: "FCI — EP Ing. Ambiental / FPI — Alimentarias",
         scheduledDate: new Date("2026-06-20T09:00:00Z"),
         durationHours: 3,
@@ -1270,7 +1254,7 @@ async function main() {
         code: "CAP-2026-004",
         title: "Bloqueo/Etiquetado (LOTO), Seguridad Eléctrica y Trabajos en Altura",
         topicType: "CAPACITACION_LEY29783",
-        instructor: "Ing. Denis Choquehuanca / CSST UNAJ",
+        instructor: "Especialista Técnico SST / CSST",
         facultyScope: "FCI (Mecatrónica, Energías) y FPI (Textil, Industrial)",
         scheduledDate: new Date("2026-12-19T09:00:00Z"),
         durationHours: 4,
@@ -1355,6 +1339,34 @@ async function main() {
         nextReviewDate: new Date("2027-01-15T00:00:00Z"),
       },
     }),
+    prisma.legalRequirement.create({
+      data: {
+        code: "LEG-006",
+        normName: "Ley N° 29783 · Art. 19 inc. d) y Art. 75 · D.S. 005-2012-TR Art. 32 inc. c) y Art. 77",
+        article: "Participación Trabajadores/CSST y Exhibición Pública del IPERC",
+        category: "SST_GENERAL",
+        requirement: "Garantizar la consulta y participación de trabajadores y del CSST en la identificación de peligros y exhibir el IPERC aprobado en lugar visible.",
+        applicableArea: "Todas las Sedes, Laboratorios y Talleres",
+        complianceStatus: "CUMPLE",
+        evidence: "Portal de exhibición pública para Comunidad, carteles QR por ambiente y actas del CSST.",
+        responsible: "CSST / Jefaturas de Área",
+        nextReviewDate: new Date("2027-06-30T00:00:00Z"),
+      },
+    }),
+    prisma.legalRequirement.create({
+      data: {
+        code: "LEG-007",
+        normName: "ISO 45001:2018 · Cláusulas 6.1.2, 8.1.2 y 9.1",
+        article: "Jerarquía de Controles, Monitoreo Mensual y Revisión Semestral",
+        category: "SST_GENERAL",
+        requirement: "Aplicar jerarquía de 5 controles, auditorías/inspecciones mensuales, seguimiento trimestral (meta preventiva ≥ 30%) y revisión semestral de riesgos.",
+        applicableArea: "Sistema Integrado de Gestión (SIG-SST)",
+        complianceStatus: "CUMPLE",
+        evidence: "Motor determinista dual (R.M. 050 + 5x5 Umbral R ≥ 15), módulo de inspecciones, estadísticas IF/IG/IA y trazabilidad CAPA.",
+        responsible: "Dirección de Gestión de la Calidad / CSST",
+        nextReviewDate: new Date("2027-06-30T00:00:00Z"),
+      },
+    }),
   ]);
 
   console.log("Creando Actas del CSST (ISO 45001:5.4 / D.S. 005-2012-TR Art. 42)...");
@@ -1367,9 +1379,9 @@ async function main() {
         meetingDate: new Date("2026-10-28T15:00:00Z"),
         quorumCount: 7,
         totalMembers: 8,
-        presidentName: userCsst.name,
-        secretaryName: "Blga. Carmen Rosa Huanca",
-        agenda: "1. Revisión de matrices IPERC 2026-II de Ayabacas.\n2. Seguimiento a guardas de Taller Textil y lavaojos Lab. Ambiental.",
+        presidentName: CSST_GOVERNANCE_DEFAULTS.presidentRole,
+        secretaryName: CSST_GOVERNANCE_DEFAULTS.secretaryRole,
+        agenda: "1. Revisión semestral de matrices IPERC 2026-II de Ayabacas.\n2. Seguimiento a guardas de Taller Textil y lavaojos Lab. Ambiental.",
         agreements: "Acuerdo 01: Aprobar matriz IPERC-UNAJ-2026-001 condicionada a mantenimiento de lavaojos.\nAcuerdo 02: Solicitar a DIGA prioridad presupuestal para electroválvula GLP del Comedor.",
         status: "APROBADA",
       },
@@ -1382,9 +1394,9 @@ async function main() {
         meetingDate: new Date("2026-11-26T15:00:00Z"),
         quorumCount: 8,
         totalMembers: 8,
-        presidentName: userCsst.name,
-        secretaryName: "Blga. Carmen Rosa Huanca",
-        agenda: "1. Evaluación de cuasi-accidente en cardadora textil.\n2. Programa de 4ta capacitación anual Ley 29783.",
+        presidentName: CSST_GOVERNANCE_DEFAULTS.presidentRole,
+        secretaryName: CSST_GOVERNANCE_DEFAULTS.secretaryRole,
+        agenda: "1. Evaluación de cuasi-accidente en cardadora textil.\n2. Programa de 4ta capacitación anual Ley 29783 y objetivos trimestrales SST.",
         agreements: "Acuerdo 01: Mantener restringido el uso de cardadora hasta cierre verificado de CAPA-2026-001.\nAcuerdo 02: Programar capacitación LOTO y Altura para el 19/12/2026.",
         status: "APROBADA",
       },
@@ -1419,7 +1431,7 @@ async function main() {
       { key: "INSP-2026", value: 3 },
       { key: "CAP-2026", value: 4 },
       { key: "ACTA-CSST-2026", value: 11 },
-      { key: "LEG", value: 5 },
+      { key: "LEG", value: 7 },
     ],
   });
 
